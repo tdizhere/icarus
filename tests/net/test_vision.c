@@ -210,6 +210,9 @@ int main(void)
     check(has(g_body, "click the search box"), "D8 task text present");
     check(has(g_body, "\"temperature\":0"), "D9 deterministic temperature");
     check(has(g_body, "\"max_tokens\":256"), "D10 bounded max_tokens");
+    check(has(g_body, "\"max_price\":{\"prompt\":0,\"completion\":0,\"request\":0,\"image\":0}"),
+          "D10a provider price ceiling is zero");
+    check(has(g_body, "\"allow_fallbacks\":false"), "D10b provider fallback disabled");
     check(!has(g_body, "sk-or-v1-test-key"), "D11 key never in request body");
 
     st = vis_build_request_body("nvidia/nemotron-3.5-super-vl:free",

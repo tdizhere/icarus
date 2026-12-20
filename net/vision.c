@@ -1193,7 +1193,8 @@ static int build_body(const char *model, const char *task,
 
     w_cstr(&w, "{\"model\":");
     w_json_string(&w, model, strlen(model));
-    w_cstr(&w, ",\"temperature\":0,\"max_tokens\":256,\"messages\":[");
+    w_cstr(&w, ",\"temperature\":0,\"max_tokens\":256,"
+           "\"provider\":{\"allow_fallbacks\":false,\"max_price\":{\"prompt\":0,\"completion\":0,\"request\":0,\"image\":0}},\"messages\":[");
     w_cstr(&w, "{\"role\":\"system\",\"content\":");
     w_json_string(&w, k_schema_prompt, sizeof k_schema_prompt - 1u);
     w_cstr(&w, "},");
@@ -1342,6 +1343,13 @@ static int https_post(const vis_config_t *cfg,
     if (!req) {
         rc = map_winhttp_error();
         goto done;
+    }
+    {
+        DWORD disable = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION;
+        if (!WinHttpSetOption(req, WINHTTP_OPTION_DISABLE_FEATURE, &disable, sizeof(disable))) {
+            rc = map_winhttp_error();
+            goto done;
+        }
     }
 
     if (!WinHttpAddRequestHeaders(req,

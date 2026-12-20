@@ -6,6 +6,8 @@
 #include "session_backend.h"
 #include "vision.h"
 #include "png.h"
+#include "quota.h"
+#include "credential.h"
 
 /* One session worker at a time. No captured data is written to disk. */
 static uint8_t png_bytes[VIS_PNG_MAX];
@@ -16,17 +18,23 @@ int session_plan(const char *task, const uint8_t *bgra, unsigned width,
                  unsigned height, session_action_t *out)
 {
     char key[VIS_KEY_MAX];
+    char model[VIS_MODEL_MAX];
     vis_config_t cfg;
     vis_image_t image = {0};
-    vis_result_t result;
+    vis_result_t result = {0};
     size_t png_len = 0;
     DWORD n;
     int status, ok = 0;
     if (!task || !bgra || !out || width > 3840u || height > 2160u) return 0;
     memset(out, 0, sizeof(*out));
-    n = GetEnvironmentVariableA("OPENROUTER_API_KEY", key, sizeof(key));
-    if (!n || n >= sizeof(key)) {
-        fprintf(stderr, "OPENROUTER_API_KEY is missing or invalid.\n");
+    if (!ic_credential_load(key, sizeof(key))) {
+        fprintf(stderr, "OpenRouter key missing or invalid. Run --key-setup.\n");
+        SecureZeroMemory(key, sizeof(key)); return 0;
+    }
+    n = GetEnvironmentVariableA("ICARUS_VISION_MODEL", model, sizeof(model));
+    if (!n) strcpy(model, "google/gemma-4-31b-it:free");
+    if (n >= sizeof(model) || !vis_model_allowed(model)) {
+        fprintf(stderr, "ICARUS_VISION_MODEL is not an allowed free model.\n");
         SecureZeroMemory(key, sizeof(key)); return 0;
     }
     status = png_encode_bgra(bgra, width, height, width * 4u, png_bytes,
@@ -34,13 +42,21 @@ int session_plan(const char *task, const uint8_t *bgra, unsigned width,
     if (status != PNG_OK) { fprintf(stderr, "PNG encoding failed (%d).\n", status); goto done; }
     vis_config_init(&cfg);
     cfg.api_key = key;
-    cfg.model = "nvidia/nemotron-3.5-super-vl:free";
-    cfg.receive_timeout_ms = 30000u;
+    cfg.model = model;
+    cfg.receive_timeout_ms = 45000u;
     image.png = png_bytes;
     image.png_len = png_len;
+    if (!vq_reserve()) {
+        fprintf(stderr, "Request budget unavailable or exhausted. No request sent.\n");
+        goto done;
+    }
     status = vis_plan_request(&cfg, task, &image, request_body, sizeof(request_body),
                               response_body, sizeof(response_body), &result);
     if (status != VIS_OK) {
+        if (result.http_status == 429u) {
+            if (vq_block_day()) fprintf(stderr, "Provider rate limit reached. Requests paused until next UTC day.\n");
+            else fprintf(stderr, "Provider rate limit reached. Could not persist the daily pause.\n");
+        }
         fprintf(stderr, "Vision request failed (%s, HTTP %lu).\n", vis_status_name(status),
                 (unsigned long)result.http_status);
         goto done;

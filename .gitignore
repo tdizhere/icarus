@@ -7,4 +7,5 @@
 .env.*
 *.key
 *.pem
+memory/vision-quota.dat
 

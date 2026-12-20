@@ -383,6 +383,11 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             TestC = 'tests\net\test_vision.c'; ExeName = 'tests\net\test_vision.exe'
             Libs = @('-lwinhttp', '-lpsapi', '-lshell32'); Required = $true
         })
+        $TestSuites.Add([pscustomobject]@{
+            Name = 'quota'; ModuleC = 'net\quota.c'
+            TestC = 'tests\net\test_quota.c'; ExeName = 'tests\net\test_quota.exe'
+            Libs = @('-lpsapi', '-lshell32'); Required = $true
+        })
 
         foreach ($suite in $TestSuites) {
             $modPath  = Join-Path $RepoRoot $suite.ModuleC
@@ -469,6 +474,21 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
         } else {
             Write-Output '[PASS] C ABI layout compilation (Rust link not tested)'
         }
+        # The voice fixture requires an interactive desktop, so CI builds it only.
+        $voiceFixtureArgs = @('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s',
+            '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Ibrain', '-Inet', '-Iapp',
+            'tests\app\test_voice_session.c', 'app\voice.c', 'app\session.c',
+            'kernel\safety_gate.c', 'kernel\launcher.c', 'perception\perception.c',
+            'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c', 'net\credential.c',
+            '-o', 'tests\app\test_voice_session.exe', '-lgdi32', '-luser32', '-lwinmm',
+            '-lpsapi', '-lshell32', '-lole32', '-luuid', '-ladvapi32')
+        $voiceFixture = Invoke-NativeWithTimeout -FilePath $GccPath -Arguments $voiceFixtureArgs -WorkingDirectory $RepoRoot -TimeoutMs 60000
+        if ($voiceFixture.TimedOut -or $voiceFixture.ExitCode -ne 0) {
+            Write-Output ("[FAIL] Interactive voice fixture build: {0}" -f $voiceFixture.StdErr)
+            Add-Failure 'Interactive voice fixture build failed'
+        } else {
+            Write-Output '[PASS] Interactive voice fixture build (desktop execution skipped)'
+        }
         $appExe = Join-Path $RepoRoot 'icarus.exe'
         $appArgs = @('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s',
             '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Inet',
@@ -476,8 +496,8 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             'kernel\allowlist.c', 'perception\perception.c',
             'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c',
             'memory\memory.c', 'brain\brain.c', 'app\session.c', 'app\session_backend.c',
-            'perception\png.c', 'net\vision.c',
-            '-o', 'icarus.exe', '-lgdi32', '-luser32', '-lwinmm', '-lpsapi', '-lshell32', '-lole32', '-luuid', '-lwinhttp', '-lwindowscodecs')
+            'perception\png.c', 'net\vision.c', 'net\quota.c', 'net\credential.c', 'app\voice.c',
+            '-o', 'icarus.exe', '-lgdi32', '-luser32', '-lwinmm', '-lpsapi', '-lshell32', '-lole32', '-luuid', '-lwinhttp', '-lwindowscodecs', '-ladvapi32')
         $appBuild = Invoke-NativeWithTimeout -FilePath $GccPath -Arguments $appArgs -WorkingDirectory $RepoRoot -TimeoutMs 60000
         if ($appBuild.TimedOut -or $appBuild.ExitCode -ne 0) {
             Write-Output ("[FAIL] Gate 7 application build: {0}" -f $appBuild.StdErr)

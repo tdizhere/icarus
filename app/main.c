@@ -28,6 +28,9 @@
 #include "memory.h"
 #include "brain.h"
 #include "session.h"
+#include "voice.h"
+#include "credential.h"
+#include "quota.h"
 
 #define ICARUS_VERSION_LINE    "icarus 0.1.0 (zero-heap C11 core)"
 #define ICARUS_FRAME_W         256u
@@ -1010,6 +1013,20 @@ int main(int argc, char **argv)
 {
     bool synthetic = false;
     SetProcessDPIAware();
+    if (argc == 2 && strcmp(argv[1], "--pause-vision-today") == 0) {
+        if (!vq_block_day()) { puts("Could not pause request budget."); return 1; }
+        puts("Vision requests paused until the next UTC day."); return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--key-setup") == 0) return ic_credential_setup();
+    if (argc == 2 && strcmp(argv[1], "--voice-preview") == 0) return icarus_voice_run(0, NULL, 1);
+    if (argc == 2 && strcmp(argv[1], "--voice-guide") == 0) return icarus_voice_run(0, NULL, 0);
+    if (argc == 2 && strcmp(argv[1], "--voice-execute") == 0) return icarus_voice_run(1, NULL, 0);
+    if (argc == 3 && (strcmp(argv[1], "--voice-preview-wav") == 0 ||
+                      strcmp(argv[1], "--voice-execute-wav") == 0)) {
+        wchar_t path[1024];
+        if (!MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, argv[2], -1, path, 1024)) return 2;
+        return icarus_voice_run(1, path, strcmp(argv[1], "--voice-preview-wav") == 0);
+    }
     if (argc == 2 && strcmp(argv[1], "--vision-smoke") == 0) return icarus_vision_smoke();
     if (argc == 4 && strcmp(argv[1], "--remember") == 0) {
         if (mem_init(&g_memory, "memory/icarus.md") != MEM_OK ||

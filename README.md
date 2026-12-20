@@ -2,7 +2,7 @@
 
 **Icarus** is a Windows desktop-agent prototype combining screen-guided input with bounded, local preference memory.
 
-The native core includes screen capture, input hooks, a HUD, a safety gate, audio diagnostics, and flat-file memory. The interactive model session captures individual screenshots and requests one action at a time. Continuous streaming, general voice transcription, and automatic learning from sessions remain unfinished.
+The native core includes screen capture, input hooks, a HUD, a safety gate, local Windows speech dictation, and flat-file memory. The interactive model session captures individual screenshots and requests one action at a time. Continuous streaming and automatic learning from sessions remain unfinished.
 
 ## Hard Engineering Limits
 | Constraint | Ceiling | Enforcement |
@@ -46,7 +46,22 @@ capture and hooks for up to 10 seconds. `--mic-check` opens the microphone
 for five seconds and processes audio locally. These diagnostics do not send
 screen or audio data to a provider.
 
-## Voice demonstration
+## Voice-to-GUI prototype
+
+```powershell
+.\icarus.exe --key-setup       # Enter a rotated OpenRouter key at the hidden prompt.
+.\icarus.exe --voice-preview   # Check local dictation without network access.
+.\icarus.exe --voice-guide     # Dictate a task and preview the next step.
+.\icarus.exe --voice-execute   # Dictate a task and approve each proposed input.
+```
+
+Say a task such as “Open the calculator application.” Confirm the recognized task, then consent to sharing the primary desktop screenshot. Focus the target window within five seconds. Close private windows and notifications first. Free providers may log screenshots and task text. Move the mouse or press Escape to stop. Each proposed input requires approval.
+
+`--key-setup` stores the key in the current user’s Windows Credential Manager. An existing `OPENROUTER_API_KEY` environment variable takes precedence. Never place keys in source files or command arguments. Rotate any key shared in chat.
+
+The prototype permits at most four requests per session, one every five seconds, and twelve per UTC day across launches from the same installation. A 429 pauses requests until the next UTC day. `--pause-vision-today` also pauses them. There are no application retries or paid fallbacks. `ICARUS_VISION_MODEL` can select an allowlisted free model. Availability varies by provider. The default is `google/gemma-4-31b-it:free`.
+
+## Local voice proof
 
 ```powershell
 # Say “type hello Icarus” or “type good morning Icarus” when prompted.
@@ -55,12 +70,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\demo\voice.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\demo\voice.ps1 -Synthetic
 ```
 
-The Windows desktop speech recognizer maps two phrases to fixed text in an Icarus-owned editor. The native gate handles the actual typing. The PowerShell harness uses the installed English recognizer and is a demonstration path. Audio stays local. The synthetic proof passed on the development machine. Microphone capture opened, but the live recognition attempt and speaker loopback did not recognize a command.
+The PowerShell demonstration maps two phrases to fixed text in an Icarus-owned editor. The native `--voice-execute` path accepts free-form dictation. Both use installed Windows speech recognition. Audio stays local. Generated WAV dictation passed on the development machine. A microphone test opened successfully without recognizing speech.
 
 ## Model session
 
 ```powershell
-# Set OPENROUTER_API_KEY in the environment before launching.
+# Requires the stored key or OPENROUTER_API_KEY.
 .\icarus.exe --vision-smoke
 .\icarus.exe --session "Describe the next step to open Calculator"
 .\icarus.exe --session-execute "Open Calculator"
@@ -68,4 +83,4 @@ The Windows desktop speech recognizer maps two phrases to fixed text in an Icaru
 .\icarus.exe --recall preferred_browser
 ```
 
-The session asks for consent before sending desktop screenshots and task text to OpenRouter. Execute mode requests approval for each proposed input and checks the foreground window and screen again. It stops on physical input or a failed check. The configured model is free-tier only. A provider key is required, and the live provider path has not been verified on this machine. `--vision-smoke` uses a synthetic image. The headless self-test also uses synthetic capture pixels. Use `--self-test` on an interactive desktop to check actual GDI capture.
+The session asks for consent before sending desktop screenshots and task text to OpenRouter. Execute mode requests approval for each proposed input and checks the foreground window and screen again. It stops on physical input or a failed check. `--vision-smoke` uses a synthetic image and consumes one request. Live tests encountered provider errors and rate limiting, so a complete live model-driven GUI run remains unverified. The headless self-test uses synthetic pixels. Use `--self-test` on an interactive desktop to check actual GDI capture.

@@ -1,10 +1,8 @@
 # Icarus
 
-**Icarus** is an ultra-lean, real-time **voice-and-vision desktop agent** that sees your screen, drives any Windows application or browser without requiring bespoke app APIs, and **learns your preferences and recurring workflows** over time—all inside strict hardware budgets.
+**Icarus** is a Windows desktop-agent prototype combining screen-guided input with bounded, local preference memory.
 
-It bridges two ideas into one compact system:
-- **Real-time multimodal computer use:** Always-on delta screen capture during active sessions, push-to-talk audio with lightweight local VAD, on-screen `GUIDE` overlays (highlights, pointers, live-stream indicator), and `EXECUTE` GUI control with instant physical mouse/keyboard preemption and a double-`Escape` kill-switch.
-- **Self-improving, learnable agency (zero database):** As you interact and correct it, Icarus records durable preferences, task patterns, and reusable skills in bounded plain-text markdown files (`memory/`, capped `<= 5 MB`) plus an in-memory prefix trie—promoting repeated multi-step workflows into fast deterministic shortcuts without SQLite, vector databases, or bloat.
+The native core includes screen capture, input hooks, a HUD, a safety gate, audio diagnostics, and flat-file memory. The interactive model session captures individual screenshots and requests one action at a time. Continuous streaming, general voice transcription, and automatic learning from sessions remain unfinished.
 
 ## Hard Engineering Limits
 | Constraint | Ceiling | Enforcement |
@@ -48,6 +46,26 @@ capture and hooks for up to 10 seconds. `--mic-check` opens the microphone
 for five seconds and processes audio locally. These diagnostics do not send
 screen or audio data to a provider.
 
-The model-driven session and network transport are still in development.
-The headless self-test uses synthetic capture pixels. Use `--self-test` on
-an interactive desktop to check actual GDI capture.
+## Voice demonstration
+
+```powershell
+# Say “type hello Icarus” or “type good morning Icarus” when prompted.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\demo\voice.ps1
+# Local, synthesized speech through the recognizer for a repeatable proof.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\demo\voice.ps1 -Synthetic
+```
+
+The Windows desktop speech recognizer maps two phrases to fixed text in an Icarus-owned editor. The native gate handles the actual typing. The PowerShell harness uses the installed English recognizer and is a demonstration path. Audio stays local. The synthetic proof passed on the development machine. Microphone capture opened, but the live recognition attempt and speaker loopback did not recognize a command.
+
+## Model session
+
+```powershell
+# Set OPENROUTER_API_KEY in the environment before launching.
+.\icarus.exe --vision-smoke
+.\icarus.exe --session "Describe the next step to open Calculator"
+.\icarus.exe --session-execute "Open Calculator"
+.\icarus.exe --remember preferred_browser Edge
+.\icarus.exe --recall preferred_browser
+```
+
+The session asks for consent before sending desktop screenshots and task text to OpenRouter. Execute mode requests approval for each proposed input and checks the foreground window and screen again. It stops on physical input or a failed check. The configured model is free-tier only. A provider key is required, and the live provider path has not been verified on this machine. `--vision-smoke` uses a synthetic image. The headless self-test also uses synthetic capture pixels. Use `--self-test` on an interactive desktop to check actual GDI capture.

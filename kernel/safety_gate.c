@@ -175,6 +175,7 @@ sg_lane_t sg_classify_lane(sg_action_t action)
     case SG_ACT_OUTBOUND_SEND:
     case SG_ACT_FINANCIAL:
     case SG_ACT_SYSTEM_ADMIN:
+    case SG_ACT_CONFIRMED_GUI_INPUT:
         return SG_LANE_RED;
     default:
         return SG_LANE_RED;
@@ -260,7 +261,7 @@ sg_decision_t sg_evaluate(const sg_control_state_t *st,
     sg_lane_t lane;
     bool path_required;
 
-    if (!st || !req || (unsigned int)req->action > (unsigned int)SG_ACT_GUI_INPUT ||
+    if (!st || !req || (unsigned int)req->action > (unsigned int)SG_ACT_CONFIRMED_GUI_INPUT ||
         st->qpc_freq <= 0) {
         return sg_decide(SG_DENY_BAD_INPUT,
                          req ? sg_classify_lane(req->action) : SG_LANE_RED,

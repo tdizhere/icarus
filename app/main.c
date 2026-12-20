@@ -27,6 +27,7 @@
 #include "actuator.h"
 #include "memory.h"
 #include "brain.h"
+#include "session.h"
 
 #define ICARUS_VERSION_LINE    "icarus 0.1.0 (zero-heap C11 core)"
 #define ICARUS_FRAME_W         256u
@@ -930,9 +931,8 @@ static void demo_pump(void)
 }
 
 /* Explicit opt-in. Input is restricted to this process's own demo editor. */
-static int run_demo(void)
+static int run_demo(const wchar_t *text)
 {
-    static const wchar_t text[] = L"Icarus live demo: capture, safety gate and desktop input.";
     WNDCLASSW wc = {0};
     HWND parent = NULL, edit = NULL;
     ha_hooks_handle_t hooks = {0};
@@ -1010,9 +1010,36 @@ int main(int argc, char **argv)
 {
     bool synthetic = false;
     SetProcessDPIAware();
+    if (argc == 2 && strcmp(argv[1], "--vision-smoke") == 0) return icarus_vision_smoke();
+    if (argc == 4 && strcmp(argv[1], "--remember") == 0) {
+        if (mem_init(&g_memory, "memory/icarus.md") != MEM_OK ||
+            mem_load(&g_memory) != MEM_OK ||
+            mem_set_pref(&g_memory, argv[2], argv[3]) != MEM_OK ||
+            mem_save(&g_memory) != MEM_OK) return 1;
+        puts("Preference saved.");
+        return 0;
+    }
+    if (argc == 3 && strcmp(argv[1], "--recall") == 0) {
+        char value[MEM_MAX_VALUE_CHARS];
+        if (mem_init(&g_memory, "memory/icarus.md") != MEM_OK ||
+            mem_load(&g_memory) != MEM_OK ||
+            !mem_get_pref(&g_memory, argv[2], value, sizeof(value))) return 1;
+        puts(value);
+        return 0;
+    }
+    if (argc == 3 && strcmp(argv[1], "--session") == 0)
+        return icarus_session_run(argv[2], 0);
+    if (argc == 3 && strcmp(argv[1], "--session-execute") == 0)
+        return icarus_session_run(argv[2], 1);
     if (argc == 2 && strcmp(argv[1], "--live-check") == 0) return run_live_check();
     if (argc == 2 && strcmp(argv[1], "--mic-check") == 0) return run_mic_check();
-    if (argc == 2 && strcmp(argv[1], "--demo") == 0) return run_demo();
+    if (argc == 2 && strcmp(argv[1], "--demo") == 0)
+        return run_demo(L"Icarus live demo: capture, safety gate and desktop input.");
+    if (argc == 3 && strcmp(argv[1], "--demo-voice") == 0) {
+        if (strcmp(argv[2], "hello") == 0) return run_demo(L"Hello Icarus");
+        if (strcmp(argv[2], "morning") == 0) return run_demo(L"Good morning Icarus");
+        return 2;
+    }
     if (argc > 1) {
         if (strcmp(argv[1], "--version") == 0) {
             printf("%s\n", ICARUS_VERSION_LINE);
@@ -1020,7 +1047,7 @@ int main(int argc, char **argv)
         }
         synthetic = strcmp(argv[1], "--self-test-headless") == 0;
         if (!synthetic && strcmp(argv[1], "--self-test") != 0) {
-            printf("usage: icarus.exe [--self-test | --self-test-headless | --live-check | --mic-check | --demo | --version]\n");
+            printf("usage: icarus.exe [--session TASK | --session-execute TASK | --remember KEY VALUE | --recall KEY | --self-test | --self-test-headless | --live-check | --mic-check | --demo | --version]\n");
             return 2;
         }
     }

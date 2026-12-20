@@ -6,10 +6,11 @@
 ## Current development checkpoint
 
 - `icarus.exe --demo` passed on the Windows desktop using an Icarus-owned editor, GDI capture, HUD and real gated input. It is a fixed local demonstration.
-- Native memory, risk routing, bounded recovery and semantic observation modules have passing unit tests. Live model-driven integration remains open.
+- Native memory, risk routing, bounded recovery and semantic observation modules have passing unit tests. The interactive screenshot-to-action session builds; live provider verification remains open without an OpenRouter key.
+- The Windows speech demonstration passed with synthesized speech and real gated typing in the controlled editor. The microphone opened, but live recognition and speaker loopback did not yield a command. General voice-to-model integration remains open.
 - WASAPI capture builds. Microphone hardware testing requires an interactive `--mic-check`.
 - The C/Rust ABI header compiles. Rust compilation and C-to-Rust linking remain unverified until the GNU toolchain is available.
-- CI passed 812 native checks and 17 headless application stages. Headless capture uses synthetic pixels.
+- CI passed 1,092 native checks and 17 headless application stages. Headless capture uses synthetic pixels.
 
 ---
 

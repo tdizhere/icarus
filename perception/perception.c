@@ -743,6 +743,25 @@ bool st_gdi_grab(st_gdi_capture_t *cap,
     return true;
 }
 
+bool st_gdi_grab_desktop(st_gdi_capture_t *cap, uint8_t *dst_buf, size_t dst_cap)
+{
+    HDC screen, memory;
+    int width, height;
+    if (!cap || !cap->initialized || !cap->hdc_screen || !cap->hdc_mem ||
+        !cap->dib_bits || !dst_buf || dst_cap < cap->frame_bytes) return false;
+    screen = (HDC)cap->hdc_screen;
+    memory = (HDC)cap->hdc_mem;
+    width = GetSystemMetrics(SM_CXSCREEN);
+    height = GetSystemMetrics(SM_CYSCREEN);
+    if (width <= 0 || height <= 0) return false;
+    SetStretchBltMode(memory, COLORONCOLOR);
+    if (!StretchBlt(memory, 0, 0, (int)cap->width, (int)cap->height,
+                    screen, 0, 0, width, height, SRCCOPY | CAPTUREBLT)) return false;
+    GdiFlush();
+    memcpy(dst_buf, cap->dib_bits, cap->frame_bytes);
+    return true;
+}
+
 void st_gdi_shutdown(st_gdi_capture_t *cap)
 {
     if (!cap) return;

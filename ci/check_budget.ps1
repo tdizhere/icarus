@@ -373,6 +373,16 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             TestC = 'tests\demo\test_demo.c'; ExeName = 'tests\demo\test_demo.exe'
             Libs = @('-luser32', '-lpsapi', '-lshell32'); Required = $true
         })
+        $TestSuites.Add([pscustomobject]@{
+            Name = 'png'; ModuleC = 'perception\png.c'
+            TestC = 'tests\perception\test_png.c'; ExeName = 'tests\perception\test_png.exe'
+            Libs = @('-lwindowscodecs', '-lole32', '-luuid', '-lpsapi', '-lshell32'); Required = $true
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name = 'vision'; ModuleC = 'net\vision.c'
+            TestC = 'tests\net\test_vision.c'; ExeName = 'tests\net\test_vision.exe'
+            Libs = @('-lwinhttp', '-lpsapi', '-lshell32'); Required = $true
+        })
 
         foreach ($suite in $TestSuites) {
             $modPath  = Join-Path $RepoRoot $suite.ModuleC
@@ -407,7 +417,7 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             $sources.Add($suite.TestC)
 
             $gccArgs = New-Object System.Collections.Generic.List[string]
-            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Idemo'))
+            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Idemo', '-Inet'))
             $gccArgs.AddRange($sources)
             $gccArgs.Add('-o')
             $gccArgs.Add($suite.ExeName)
@@ -461,12 +471,13 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
         }
         $appExe = Join-Path $RepoRoot 'icarus.exe'
         $appArgs = @('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s',
-            '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain',
+            '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Inet',
             'app\main.c', 'kernel\safety_gate.c', 'kernel\launcher.c',
             'kernel\allowlist.c', 'perception\perception.c',
             'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c',
-            'memory\memory.c', 'brain\brain.c',
-            '-o', 'icarus.exe', '-lgdi32', '-luser32', '-lwinmm', '-lpsapi', '-lshell32', '-lole32', '-luuid')
+            'memory\memory.c', 'brain\brain.c', 'app\session.c', 'app\session_backend.c',
+            'perception\png.c', 'net\vision.c',
+            '-o', 'icarus.exe', '-lgdi32', '-luser32', '-lwinmm', '-lpsapi', '-lshell32', '-lole32', '-luuid', '-lwinhttp', '-lwindowscodecs')
         $appBuild = Invoke-NativeWithTimeout -FilePath $GccPath -Arguments $appArgs -WorkingDirectory $RepoRoot -TimeoutMs 60000
         if ($appBuild.TimedOut -or $appBuild.ExitCode -ne 0) {
             Write-Output ("[FAIL] Gate 7 application build: {0}" -f $appBuild.StdErr)

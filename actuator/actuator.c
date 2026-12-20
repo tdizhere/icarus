@@ -258,7 +258,8 @@ static int act_text_measure(const wchar_t *text, size_t given, size_t *out_len)
 
 static bool act_req_is_gui_app(const sg_request_t *req)
 {
-    return req->action == SG_ACT_GUI_INPUT && req->declared_scope == SG_SCOPE_APP;
+    return (req->action == SG_ACT_GUI_INPUT || req->action == SG_ACT_CONFIRMED_GUI_INPUT) &&
+           req->declared_scope == SG_SCOPE_APP;
 }
 
 static act_status_t act_validate(const act_command_t *cmd, const sg_request_t *req)

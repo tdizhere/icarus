@@ -606,6 +606,16 @@ int main(void)
     test_10_stale_epoch();
     test_11_safe_delete_dry_run();
     sg_control_init(&guard_state, QPC_FREQ, ESC_MS);
+    guard_req = make_req(SG_ACT_CONFIRMED_GUI_INPUT, NULL, SG_SCOPE_APP, false, guard_state.epoch, 1000000);
+    check(sg_evaluate(&guard_state, &guard_req, 1000000).verdict == SG_DENY_UNCONFIRMED,
+          "13.3 arbitrary desktop input requires confirmation");
+    confirm_req(&guard_req, 2);
+    guard_req.confirm_intent_id = 1;
+    check(sg_evaluate(&guard_state, &guard_req, 1000000).verdict == SG_DENY_UNCONFIRMED,
+          "13.4 arbitrary desktop input rejects mismatched confirmation");
+    guard_req.confirm_intent_id = 2;
+    check(sg_evaluate(&guard_state, &guard_req, 1000000).verdict == SG_ALLOW,
+          "13.5 arbitrary desktop input accepts matching confirmation");
     guard_req = make_req((sg_action_t)999, NULL, SG_SCOPE_NONE, false, 0, 1000000);
     confirm_req(&guard_req, 1);
     check(sg_evaluate(&guard_state, &guard_req, 1000000).verdict == SG_DENY_BAD_INPUT,

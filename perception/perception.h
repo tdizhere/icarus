@@ -193,6 +193,8 @@ bool st_gdi_grab(st_gdi_capture_t *cap,
                  int               src_y,
                  uint8_t          *dst_buf,
                  size_t            dst_cap);
+/* Scale the primary desktop into the capture buffer for bounded model input. */
+bool st_gdi_grab_desktop(st_gdi_capture_t *cap, uint8_t *dst_buf, size_t dst_cap);
 void st_gdi_shutdown(st_gdi_capture_t *cap);
 
 /* ========================================================================= */

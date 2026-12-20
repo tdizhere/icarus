@@ -33,7 +33,8 @@ typedef enum {
     SG_ACT_OUTBOUND_SEND  = 6, /* email / message / YouTube publish */
     SG_ACT_FINANCIAL      = 7,
     SG_ACT_SYSTEM_ADMIN   = 8, /* UAC / registry / firewall / shell exec */
-    SG_ACT_GUI_INPUT      = 9
+    SG_ACT_GUI_INPUT      = 9,
+    SG_ACT_CONFIRMED_GUI_INPUT = 10 /* arbitrary desktop input requires per-intent approval */
 } sg_action_t;
 
 typedef enum {

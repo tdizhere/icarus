@@ -46,6 +46,8 @@ No cloud/agent output can execute directly. Every syscall passes `safety_gate(in
 | `ag-res-01` | Antigravity `self` (`51e870e1`) | `flash` | Research Lauren Tan (`@poteto`, Grok Bot / SpaceXSI) | `DONE` | Verified Inverse Trust Pyramid, `noodle`, `brainmaxxing`, lint/test escalation |
 | `ag-res-02` | Antigravity `self` (`55037515`) | `flash` | Research OpenAI Skydive (Dec 14, 2026) | `DONE` | Verified WebRTC live video+audio, Guide/Execute, physical override, 2×`Esc` |
 | `oc-arch-01` | OpenCode CLI (`ses_d6c9ada58ffeI6uJ6Ups8MkloA`) | `opencode/deepseek-v4.1-flash-free` | Adversarial critique of C/Win32 `<=100MB` ST-Ring & APL | `DONE` | `$0` · `2.98s` inference · `5506 in / 165 out / 253 reason` · caught MPO/occlusion, QPC-only, drop-oldest |
+| `oc-impl-01` | OpenCode CLI (`ses_d6c955db3ffewrddDD06qOMoe1`, `wt-impl`) | `opencode/deepseek-v4.1-flash-free` | Implement zero-heap `safety_gate.c` | `DONE` | `$0` · `14,073 B` · `0` heap allocs · `-Wall -Wextra -Werror` exit `0` |
+| `oc-test-01` | OpenCode CLI (`ses_d6c952922ffex5oDPolOZkOo2I`, `wt-tests`) | `opencode/deepseek-v4.1-flash-free` | Implement 12-group adversarial `test_safety.c` | `DONE` | `$0` · `23,971 B` · **68/68 checks pass** (`TEST_EXIT=0`), `35 KB` exe, **`5.81 MB` RAM** under Job Object |
 
 ## 6. Mistake → Rule Log (Graduated to Deterministic Checks)
 | ID | Mistake Observed | Deterministic Prevention Rule |

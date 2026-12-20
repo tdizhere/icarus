@@ -141,8 +141,8 @@ int main(void)
           "B6 trailing space rejected");
     check(!vis_model_allowed("vendor/model:free"),
           "B7 unknown :free model rejected");
-    check(!vis_model_allowed("openrouter/free"),
-          "B8 free router without :free suffix rejected");
+    check(vis_model_allowed("openrouter/free"),
+          "B8 explicit zero-cost free router accepted");
     memset(g_big, 'a', sizeof g_big);
     g_big[sizeof g_big - 1u] = '\0';
     check(!vis_model_allowed(g_big), "B9 overlong model rejected");
@@ -358,6 +358,16 @@ int main(void)
           "E2 normalized click fields");
     check(p.text_len == 0u && p.keys_len == 0u,
           "E3 click leaves text and keys empty");
+    check(p.risk == VIS_RISK_UNKNOWN, "E3a missing risk defaults unknown");
+    check(parse_plan_str("{\"action\":\"done\",\"risk\":\"low\"}", &p) == VIS_OK && p.risk == VIS_RISK_LOW,
+          "E3b low risk parsed");
+    check(parse_plan_str("{\"risk\":\"high\",\"action\":\"done\"}", &p) == VIS_OK && p.risk == VIS_RISK_HIGH,
+          "E3c high risk parsed");
+    check(parse_plan_str("{\"action\":\"done\",\"risk\":\"unknown\"}", &p) == VIS_OK && p.risk == VIS_RISK_UNKNOWN,
+          "E3d explicit unknown risk parsed");
+    check(bad_plan("{\"action\":\"done\",\"risk\":\"safe\"}"), "E3e invalid risk rejected");
+    check(bad_plan("{\"action\":\"done\",\"risk\":\"low\",\"risk\":\"high\"}"), "E3f duplicate risk rejected");
+    check(bad_plan("{\"action\":\"done\",\"risk\":true}"), "E3g non-string risk rejected");
 
     check(parse_plan_str("{\"action\":\"click\",\"x\":640,\"y\":360,"
                          "\"coord\":\"px\"}", &p) == VIS_OK,
@@ -881,6 +891,18 @@ int main(void)
         check(vis_plan_request(&cfg, "task", &none, g_body, sizeof g_body,
                                g_resp, sizeof g_resp, &res) == VIS_ERR_IMAGE,
               "G34 network path fails closed on bad image");
+    }
+
+    {
+        const char *day = "{\"error\":{\"metadata\":{\"limit_source\":\"openrouter_free_tier_per_day\"}}}";
+        const char *minute = "{\"error\":{\"metadata\":{\"limit_source\":\"openrouter_free_tier_per_minute\"}}}";
+        const char *upstream = "{\"error\":{\"metadata\":{\"limit_source\":\"upstream_provider_shared_pool\"}}}";
+        const char *duplicate = "{\"error\":{},\"error\":{\"metadata\":{\"limit_source\":\"openrouter_free_tier_per_day\"}}}";
+        check(vis_classify_limit(day, strlen(day)) == VIS_LIMIT_FREE_DAY, "daily limit classified");
+        check(vis_classify_limit(minute, strlen(minute)) == VIS_LIMIT_FREE_MINUTE, "minute limit classified");
+        check(vis_classify_limit(upstream, strlen(upstream)) == VIS_LIMIT_UPSTREAM, "upstream limit classified");
+        check(vis_classify_limit(duplicate, strlen(duplicate)) == VIS_LIMIT_UNKNOWN, "duplicate error rejected");
+        check(vis_classify_limit(day, strlen(day) - 1u) == VIS_LIMIT_UNKNOWN, "truncated error rejected");
     }
 
     printf("SUMMARY: %d/%d PASS, %d FAIL\n",

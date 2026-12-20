@@ -8,12 +8,16 @@
 
 #include "session.h"
 #include "session_backend.h"
+#include "local_launch.h"
+#include "risk_policy.h"
 #include "vision.h"
+#include "quota.h"
 #include "safety_gate.h"
 #include "perception.h"
 #include "hooks_audio.h"
 #include "actuator.h"
 #include "hud.h"
+#include "launcher.h"
 
 #define SESSION_W 1280u
 #define SESSION_H 720u
@@ -26,6 +30,7 @@ static struct {
     session_action_t action;
     int ok;
 } job;
+static int pump(sg_control_state_t *control);
 
 /* HWNDs and PIDs can both be reused. Bind each target to its process creation
  * time as well as its window handle, and recheck before issuing input. */
@@ -73,6 +78,54 @@ static HWND focused_control(HWND root)
     return info.hwndFocus;
 }
 
+/* A shell label is trusted only when it belongs to Windows Explorer's taskbar. */
+static rp_target_t shell_label(HWND root, HWND hit, wchar_t *label, size_t cap)
+{
+    wchar_t cls[64], image[1024], expected[1024];
+    DWORD pid = 0, n = 1024, wn;
+    HANDLE process;
+    DWORD_PTR result;
+    if (!root || !hit || !label || cap < 2 || GetAncestor(hit, GA_ROOT) != root ||
+        !GetClassNameW(root, cls, 64) || wcscmp(cls, L"Shell_TrayWnd") ||
+        !GetWindowThreadProcessId(root, &pid) || !pid) return RP_TARGET_OTHER;
+    process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return RP_TARGET_OTHER;
+    wn = GetWindowsDirectoryW(expected, 1024);
+    if (!wn || wn + 14u >= 1024u || !QueryFullProcessImageNameW(process, 0, image, &n)) {
+        CloseHandle(process); return RP_TARGET_OTHER;
+    }
+    CloseHandle(process);
+    wcscat(expected, L"\\explorer.exe");
+    if (_wcsicmp(image, expected)) return RP_TARGET_OTHER;
+    label[0] = 0;
+    if (!SendMessageTimeoutW(hit, WM_GETTEXT, (WPARAM)cap, (LPARAM)label,
+                             SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &result)) return RP_TARGET_OTHER;
+    label[cap - 1] = 0;
+    return RP_TARGET_VERIFIED_SHELL;
+}
+
+static int open_spotify_locally(const char *task)
+{
+    sg_control_state_t control;
+    ha_input_state_t input;
+    ha_hooks_handle_t hooks = {0};
+    LARGE_INTEGER freq, now;
+    void *job;
+    ll_status_t status;
+    job = sg_create_ram_job_limit_breakaway(SKYDIVE_MAX_RAM_BYTES);
+    if (!job || !sg_assign_self_to_job(job) || !QueryPerformanceFrequency(&freq) ||
+        !QueryPerformanceCounter(&now)) return 1;
+    sg_control_init(&control, freq.QuadPart, 500);
+    ha_input_init(&input, &control, HA_PTT_HOLD);
+    if (!ha_hooks_install(&hooks, &input) || !pump(&control)) { ha_hooks_remove(&hooks); return 1; }
+    status = ll_open_requested_app(task, &control, now.QuadPart);
+    ha_hooks_remove(&hooks);
+    if (status == LL_OPENED) { puts("Spotify opened locally. No cloud request used."); return 0; }
+    puts(status == LL_NOT_INSTALLED ? "Spotify is not registered or installed in a supported location." :
+                                     "Spotify could not be opened safely.");
+    return 1;
+}
+
 int icarus_vision_smoke(void)
 {
     session_action_t action;
@@ -103,6 +156,77 @@ static int pump(sg_control_state_t *control)
         DispatchMessageW(&msg);
     }
     return !control->human_preempt && !control->kill_active;
+}
+
+/* Move along a visible path. Physical input interrupts the path immediately. */
+static int move_pointer(sg_control_state_t *control, sg_request_t *req,
+                        const window_binding_t *target, int x, int y)
+{
+    POINT start;
+    act_command_t move = {0};
+    sg_decision_t decision;
+    LARGE_INTEGER now;
+    wchar_t setting[8] = {0};
+    int speed = 5, steps, delay, i;
+    DWORD n = GetEnvironmentVariableW(L"ICARUS_CURSOR_SPEED", setting, 8);
+    if (n > 0 && n < 8) {
+        int value = _wtoi(setting);
+        if (value >= 1 && value <= 10) speed = value;
+    }
+    if (!GetCursorPos(&start)) return 0;
+    steps = 15 - speed;
+    delay = 35 - 2 * speed;
+    move.kind = ACT_MOVE_ABS;
+    for (i = 1; i <= steps; ++i) {
+        if (!pump(control) || !foreground_matches(target) || !QueryPerformanceCounter(&now)) return 0;
+        move.x = start.x + (int)(((int64_t)x - start.x) * i / steps);
+        move.y = start.y + (int)(((int64_t)y - start.y) * i / steps);
+        req->issued_qpc = now.QuadPart;
+        if (act_execute(control, req, now.QuadPart, &move, false, &decision) != ACT_OK) return 0;
+        Sleep((DWORD)delay);
+    }
+    return pump(control);
+}
+
+int icarus_cursor_check(void)
+{
+    sg_control_state_t control;
+    ha_input_state_t input;
+    ha_hooks_handle_t hooks = {0};
+    sg_request_t req = {0};
+    window_binding_t target;
+    LARGE_INTEGER freq, now;
+    POINT start, observed;
+    act_point_t origin, size;
+    void *job = sg_create_ram_job_limit_breakaway(SKYDIVE_MAX_RAM_BYTES);
+    int x, rc = 1;
+    if (!job || !sg_assign_self_to_job(job) || !QueryPerformanceFrequency(&freq) ||
+        freq.QuadPart <= 0) return 1;
+    sg_control_init(&control, freq.QuadPart, 500);
+    ha_input_init(&input, &control, HA_PTT_HOLD);
+    puts("Cursor check moves the pointer 40 pixels and back in 3 seconds. Move the mouse or press Escape to cancel.");
+    fflush(stdout);
+    if (!ha_hooks_install(&hooks, &input)) goto done;
+    {
+        ULONGLONG until = GetTickCount64() + 3000u;
+        while (GetTickCount64() < until) { if (!pump(&control)) goto done; Sleep(10); }
+    }
+    if (!bind_window(GetForegroundWindow(), &target) || !GetCursorPos(&start) ||
+        !act_get_virtual_bounds(&origin, &size) || !QueryPerformanceCounter(&now)) goto done;
+    x = (int64_t)start.x + 40 < (int64_t)origin.x + size.x ? start.x + 40 : start.x - 40;
+    if (x < origin.x) goto done;
+    req.intent_id = 1; req.issued_epoch = control.epoch; req.issued_qpc = now.QuadPart;
+    req.max_age_ms = 2000; req.action = SG_ACT_GUI_INPUT; req.declared_scope = SG_SCOPE_APP;
+    if (!move_pointer(&control, &req, &target, x, start.y) || !GetCursorPos(&observed) ||
+        abs(observed.x - x) > 3 || abs(observed.y - start.y) > 3) goto done;
+    if (!move_pointer(&control, &req, &target, start.x, start.y) || !GetCursorPos(&observed) ||
+        abs(observed.x - start.x) > 3 || abs(observed.y - start.y) > 3) goto done;
+    puts("Cursor moved and returned successfully.");
+    rc = 0;
+done:
+    ha_hooks_remove(&hooks);
+    if (rc) puts("Cursor check stopped or unavailable.");
+    return rc;
 }
 
 /* Require a close match after user approval. Sampling tolerates small cursor
@@ -182,17 +306,14 @@ int icarus_session_run(const char *task, int execute)
     const char *reason = "session initialization failed";
     size_t len;
     if (!task || (len = strlen(task)) == 0 || len > 800u) return 2;
+    if (execute && ll_is_spotify_request(task)) return open_spotify_locally(task);
     printf("This session sends the primary desktop image and your task to OpenRouter.\n"
            "Free providers may log data. Close private windows and notifications first.\n"
-           "Maximum 4 requests per session, 12 per UTC day.\n"
-           "%s Type YES to consent, or anything else to cancel: ",
-           execute ? "Each proposed action requires approval." : "Guide mode only.");
+           "Maximum 4 requests per session, 12 per UTC day. %s\n",
+           execute ? "Routine verified actions run automatically. Risky actions require review." : "Guide mode only.");
     fflush(stdout);
-    {
-        char answer[16];
-        if (!fgets(answer, sizeof(answer), stdin) || strcmp(answer, "YES\n") != 0) return 2;
-    }
     printf("Focus the target window within 5 seconds. Move the mouse or press Escape to stop.\n");
+    fflush(stdout);
     Sleep(5000);
     ram_job = sg_create_ram_job_limit_breakaway(SKYDIVE_MAX_RAM_BYTES);
     reason = "memory limit or clock initialization failed";
@@ -217,11 +338,15 @@ int icarus_session_run(const char *task, int execute)
         HWND click_target = NULL;
         window_binding_t target_binding, click_binding, focus_binding;
         int x = 0, y = 0;
-        int unchanged;
+        int unchanged, confirmed;
+        wchar_t label[128] = {0};
+        rp_target_t risk_target = RP_TARGET_OTHER;
+        rp_action_t risk_action;
         sg_request_t req = {0};
         act_command_t cmd = {0};
         sg_decision_t decision;
         LARGE_INTEGER now;
+        ULONGLONG request_started;
         reason = "input preempted or no foreground window";
         if (!pump(&control) || !bind_window(target, &target_binding)) goto done;
         reason = "desktop capture failed";
@@ -245,6 +370,7 @@ int icarus_session_run(const char *task, int execute)
         }
         CloseHandle(worker);
         worker = NULL;
+        request_started = job.action.reserved_tick_ms ? job.action.reserved_tick_ms : GetTickCount64();
         reason = "input preempted after planning";
         if (!pump(&control)) goto done;
         reason = "planner failed";
@@ -281,6 +407,14 @@ int icarus_session_run(const char *task, int execute)
             reason = "focused control could not be bound";
             if (!bind_window(focused_control(target), &focus_binding)) goto done;
         }
+        risk_action = action.kind == SESSION_CLICK ? RP_ACTION_CLICK :
+                      action.kind == SESSION_TYPE ? RP_ACTION_TYPE : RP_ACTION_KEY;
+        if (action.kind == SESSION_CLICK) {
+            POINT point = {x, y};
+            risk_target = shell_label(click_target, WindowFromPoint(point), label, 128);
+        }
+        confirmed = rp_decide(risk_action, risk_target, label, action.risk) != RP_ALLOW;
+        if (confirmed) {
         GetWindowTextW(click_target ? click_target : target, title, 256);
         if (swprintf(prompt, 700, L"Target window: %ls\n\n%ls\n\nAllow this action?", title, desc) < 0) goto done;
         reason = "action declined";
@@ -294,6 +428,9 @@ int icarus_session_run(const char *task, int execute)
             }
         }
         Sleep(200);
+        } else if (!pump(&control)) {
+            reason = "input preempted before action"; goto done;
+        }
         reason = "kill-switch activated or foreground window changed after approval";
         if (control.kill_active || !foreground_matches(&target_binding)) goto done;
         if (action.kind != SESSION_CLICK &&
@@ -308,16 +445,16 @@ int icarus_session_run(const char *task, int execute)
             reason = "click target changed after approval";
             if (!hit || GetAncestor(hit, GA_ROOT) != click_target || !window_matches(&click_binding)) goto done;
         }
-        sg_control_reset(&control);
+        if (confirmed) sg_control_reset(&control);
         if (!QueryPerformanceCounter(&now)) goto done;
         req.intent_id = (uint64_t)step + 1u;
         req.issued_epoch = control.epoch;
         req.issued_qpc = now.QuadPart;
         req.max_age_ms = 2000;
-        req.action = SG_ACT_CONFIRMED_GUI_INPUT;
+        req.action = confirmed ? SG_ACT_CONFIRMED_GUI_INPUT : SG_ACT_GUI_INPUT;
         req.declared_scope = SG_SCOPE_APP;
-        req.user_confirmed = true;
-        req.confirm_intent_id = req.intent_id;
+        req.user_confirmed = confirmed != 0;
+        req.confirm_intent_id = confirmed ? req.intent_id : 0;
         if (action.kind == SESSION_CLICK) {
             cmd.kind = ACT_CLICK_ABS; cmd.x = x; cmd.y = y;
             cmd.button = ACT_BTN_LEFT; cmd.click_count = 1;
@@ -341,6 +478,15 @@ int icarus_session_run(const char *task, int execute)
             }
         } else {
             reason = "target changed or actuator denied input";
+            if (action.kind == SESSION_CLICK) {
+                POINT point = {x, y};
+                HWND hit;
+                if (!move_pointer(&control, &req, &target_binding, x, y)) goto done;
+                hit = WindowFromPoint(point);
+                if (!hit || GetAncestor(hit, GA_ROOT) != click_target || !window_matches(&click_binding) ||
+                    !QueryPerformanceCounter(&now)) goto done;
+                req.issued_qpc = now.QuadPart;
+            }
             if (!foreground_matches(&target_binding) ||
                 (action.kind == SESSION_KEY && (focused_control(target) != focus_binding.hwnd ||
                                                 !window_matches(&focus_binding))) ||
@@ -350,7 +496,9 @@ int icarus_session_run(const char *task, int execute)
         previous = action;
         have_previous = 1;
         if (step + 1u < SESSION_STEPS) {
-            ULONGLONG until = GetTickCount64() + 5000u;
+            ULONGLONG until = GetTickCount64() + 400u;
+            ULONGLONG rate_limit = request_started + (ULONGLONG)VQ_INTERVAL_SECONDS * 1000u + 100u;
+            if (until < rate_limit) until = rate_limit;
             while (GetTickCount64() < until && pump(&control)) Sleep(25);
         } else puts("Session request limit reached. Start a new session to continue.");
     }

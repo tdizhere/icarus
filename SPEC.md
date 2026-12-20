@@ -1,5 +1,19 @@
 # SPEC.md — Skydive-OS (Locked Post-`/grill-me` Single Source of Truth)
 
+## Current product direction
+
+OpenAI Skydive is the interaction baseline. Hermes informs local preferences and
+reusable procedures. The locked architecture below includes planned capabilities.
+The current Windows prototype has a native control panel, one-shot local dictation, a screenshot planner,
+guide/execute modes, a pointer HUD, interrupt hooks and bounded free-model requests.
+Direct Spotify launch uses Windows activation without a model or pointer movement.
+
+Release priorities are live voice and steering, continuous screen updates, reliable
+multi-step execution with verified outcomes, and selective approval for sensitive
+actions. The current planner supports four steps and conservatively asks for
+unverified actions. Continuous streaming and general autonomous navigation remain
+unfinished. Measure end-to-end task success and latency before expanding memory.
+
 ## 1. Non-Negotiable Iron Laws
 | Constraint | Hard Limit | Enforcement |
 | :--- | :--- | :--- |

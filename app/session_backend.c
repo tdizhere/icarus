@@ -32,7 +32,7 @@ int session_plan(const char *task, const uint8_t *bgra, unsigned width,
         SecureZeroMemory(key, sizeof(key)); return 0;
     }
     n = GetEnvironmentVariableA("ICARUS_VISION_MODEL", model, sizeof(model));
-    if (!n) strcpy(model, "google/gemma-4-31b-it:free");
+    if (!n) strcpy(model, "openrouter/free");
     if (n >= sizeof(model) || !vis_model_allowed(model)) {
         fprintf(stderr, "ICARUS_VISION_MODEL is not an allowed free model.\n");
         SecureZeroMemory(key, sizeof(key)); return 0;
@@ -47,20 +47,29 @@ int session_plan(const char *task, const uint8_t *bgra, unsigned width,
     image.png = png_bytes;
     image.png_len = png_len;
     if (!vq_reserve()) {
-        fprintf(stderr, "Request budget unavailable or exhausted. No request sent.\n");
+        fprintf(stderr, "Local request budget or cooldown blocked this request. No request sent; the API key was not checked.\n");
         goto done;
     }
+    out->reserved_tick_ms = GetTickCount64();
     status = vis_plan_request(&cfg, task, &image, request_body, sizeof(request_body),
                               response_body, sizeof(response_body), &result);
     if (status != VIS_OK) {
         if (result.http_status == 429u) {
-            if (vq_block_day()) fprintf(stderr, "Provider rate limit reached. Requests paused until next UTC day.\n");
-            else fprintf(stderr, "Provider rate limit reached. Could not persist the daily pause.\n");
+            unsigned delay = result.retry_after_seconds > 60u ? result.retry_after_seconds : 60u;
+            const char *source = result.limit_source == VIS_LIMIT_FREE_DAY ? "free daily limit" :
+                result.limit_source == VIS_LIMIT_FREE_MINUTE ? "free minute limit" :
+                result.limit_source == VIS_LIMIT_UPSTREAM ? "upstream provider capacity" : "source unspecified";
+            int saved = result.limit_source == VIS_LIMIT_FREE_DAY ? vq_block_day() : vq_backoff(delay);
+            fprintf(stderr, "OpenRouter HTTP 429 (%s). %s\n", source,
+                saved ? (result.limit_source == VIS_LIMIT_FREE_DAY ? "Paused until the next UTC day." :
+                         "Cooldown saved; no automatic retry.") : "Could not persist cooldown.");
         }
         fprintf(stderr, "Vision request failed (%s, HTTP %lu).\n", vis_status_name(status),
                 (unsigned long)result.http_status);
         goto done;
     }
+    out->risk = result.plan.risk == VIS_RISK_LOW ? RP_RISK_LOW :
+                result.plan.risk == VIS_RISK_HIGH ? RP_RISK_HIGH : RP_RISK_UNKNOWN;
     switch (result.plan.action) {
     case VIS_ACTION_CLICK:
         out->kind = SESSION_CLICK;

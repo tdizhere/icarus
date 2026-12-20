@@ -51,7 +51,10 @@ static const char k_schema_prompt[] =
     "{\"action\":\"guide\",\"text\":\"<short instruction>\",\"x\":<number>,"
     "\"y\":<number>,\"coord\":\"norm\"|\"px\"}\n"
     "For click and guide, coord is optional and defaults to norm. norm is 0..1 "
-    "of the screenshot; px is integer pixels. No other keys are allowed. "
+    "of the screenshot; px is integer pixels. Include a risk field on every object "
+    "\"risk\":\"low\"|\"high\"|\"unknown\" on each object. Mark actions involving "
+    "deletion, purchases, sending, publishing, credentials, settings or admin as high. "
+    "Use unknown when uncertain. No other keys are allowed. "
     "Use done when the task is complete.";
 
 /* ----------------------------------------------------------------------- */
@@ -101,6 +104,9 @@ bool vis_model_allowed(const char *model)
     if (!model) return false;
     n = strlen(model);
     if (n == 0u || n >= VIS_MODEL_MAX) return false;
+    /* The free router selects only free models. Requests also carry a
+     * zero-price ceiling and never list paid fallbacks. */
+    if (strcmp(model, "openrouter/free") == 0) return true;
     if (n < 5u || strcmp(model + n - 5u, ":free") != 0) return false;
     for (i = 0; i < sizeof k_vision_models / sizeof k_vision_models[0]; ++i) {
         if (strcmp(model, k_vision_models[i]) == 0) return true;
@@ -684,7 +690,9 @@ typedef struct {
     bool             has_coord;
     bool             has_text;
     bool             has_key;
+    bool             has_risk;
     vis_action_t     action;
+    vis_risk_t       risk;
     vis_coord_mode_t coord;
     jnum_t           x;
     jnum_t           y;
@@ -826,6 +834,15 @@ static vis_status_t parse_plan_object(jc_t *c, vis_plan_t *out)
                     return VIS_ERR_SCHEMA;
                 }
                 f.has_text = true;
+            } else if (strcmp(key, "risk") == 0) {
+                char risk[8];
+                if (f.has_risk) return VIS_ERR_SCHEMA;
+                if (!json_string(c, risk, sizeof risk, NULL)) return VIS_ERR_PARSE;
+                if (strcmp(risk, "low") == 0) f.risk = VIS_RISK_LOW;
+                else if (strcmp(risk, "high") == 0) f.risk = VIS_RISK_HIGH;
+                else if (strcmp(risk, "unknown") == 0) f.risk = VIS_RISK_UNKNOWN;
+                else return VIS_ERR_SCHEMA;
+                f.has_risk = true;
             } else if (strcmp(key, "key") == 0) {
                 if (f.has_key) return VIS_ERR_SCHEMA;
                 if (!json_string(c, f.keys, sizeof f.keys, &f.keys_len)) {
@@ -901,6 +918,7 @@ static vis_status_t parse_plan_object(jc_t *c, vis_plan_t *out)
     if (st != VIS_OK) return st;
 
     out->action = f.action;
+    out->risk = f.risk;
     if (f.has_text) {
         memcpy(out->text, f.text, f.text_len);
         out->text[f.text_len] = '\0';
@@ -1123,6 +1141,58 @@ int vis_parse_completion(const char *json, size_t json_len, vis_plan_t *out)
     return vis_parse_plan(content, content_len, out);
 }
 
+/* Locate one field in a bounded JSON object. Duplicate keys fail closed. */
+static bool object_field(const char *json, size_t len, const char *name,
+                         const char **value, size_t *value_len)
+{
+    jc_t c = {json, json + len};
+    bool found = false;
+    jc_ws(&c);
+    if (c.p >= c.end || *c.p++ != '{') return false;
+    jc_ws(&c);
+    if (c.p < c.end && *c.p == '}') return false;
+    for (;;) {
+        char key[80];
+        const char *start;
+        jc_ws(&c);
+        if (!json_string(&c, key, sizeof(key), NULL)) return false;
+        jc_ws(&c);
+        if (c.p >= c.end || *c.p++ != ':') return false;
+        jc_ws(&c);
+        start = c.p;
+        if (!json_skip_value(&c, 0)) return false;
+        if (!strcmp(key, name)) {
+            if (found) return false;
+            found = true;
+            *value = start;
+            *value_len = (size_t)(c.p - start);
+        }
+        jc_ws(&c);
+        if (c.p >= c.end) return false;
+        if (*c.p == '}') { ++c.p; break; }
+        if (*c.p++ != ',') return false;
+    }
+    jc_ws(&c);
+    return found && c.p == c.end;
+}
+
+vis_limit_t vis_classify_limit(const char *json, size_t json_len)
+{
+    const char *p;
+    size_t n;
+    char source[80];
+    jc_t c;
+    if (!json || !json_len || !object_field(json, json_len, "error", &p, &n) ||
+        !object_field(p, n, "metadata", &p, &n) ||
+        !object_field(p, n, "limit_source", &p, &n)) return VIS_LIMIT_UNKNOWN;
+    c.p = p; c.end = p + n;
+    if (!json_string(&c, source, sizeof(source), NULL) || c.p != c.end) return VIS_LIMIT_UNKNOWN;
+    if (!strcmp(source, "openrouter_free_tier_per_day")) return VIS_LIMIT_FREE_DAY;
+    if (!strcmp(source, "openrouter_free_tier_per_minute")) return VIS_LIMIT_FREE_MINUTE;
+    if (!strcmp(source, "upstream_provider_shared_pool")) return VIS_LIMIT_UPSTREAM;
+    return VIS_LIMIT_UNKNOWN;
+}
+
 /* ----------------------------------------------------------------------- */
 /* request builder                                                          */
 /* ----------------------------------------------------------------------- */
@@ -1276,7 +1346,7 @@ static bool build_auth_header(const wchar_t *wkey, size_t wkey_chars,
 static int https_post(const vis_config_t *cfg,
                       const char *body, size_t body_len,
                       char *resp, size_t resp_cap,
-                      size_t *resp_len, uint32_t *status)
+                      size_t *resp_len, uint32_t *status, uint32_t *retry_after)
 {
     HINTERNET session = NULL;
     HINTERNET conn = NULL;
@@ -1389,6 +1459,21 @@ static int https_post(const vis_config_t *cfg,
     }
     *status = (uint32_t)dw_status;
     if (dw_status != 200u) {
+        DWORD seconds = 0;
+        sz = sizeof(seconds);
+        if (WinHttpQueryHeaders(req, WINHTTP_QUERY_CUSTOM | WINHTTP_QUERY_FLAG_NUMBER,
+                                L"Retry-After", &seconds, &sz, WINHTTP_NO_HEADER_INDEX) &&
+            seconds <= 86400u) *retry_after = seconds;
+        /* Error bodies are untrusted and can be large. Retain only a bounded
+         * prefix for classification, and preserve the HTTP status on read errors. */
+        while (total + 1u < resp_cap && total < 8192u) {
+            DWORD got = 0, want = (DWORD)(resp_cap - total - 1u);
+            if (want > 8192u - total) want = (DWORD)(8192u - total);
+            if (!WinHttpReadData(req, resp + total, want, &got) || !got) break;
+            total += got;
+        }
+        resp[total] = '\0';
+        *resp_len = total;
         rc = VIS_ERR_HTTP_STATUS;
         goto done;
     }
@@ -1471,7 +1556,9 @@ int vis_plan_request(const vis_config_t *cfg,
 
     st = https_post(cfg, request_buf, out->request_len,
                     response_buf, response_cap,
-                    &out->response_len, &out->http_status);
+                    &out->response_len, &out->http_status, &out->retry_after_seconds);
+    if (st == VIS_ERR_HTTP_STATUS && out->http_status == 429u)
+        out->limit_source = vis_classify_limit(response_buf, out->response_len);
     if (st != VIS_OK) return st;
     if (out->http_status != 200u) return VIS_ERR_HTTP_STATUS;
 

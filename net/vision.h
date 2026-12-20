@@ -80,6 +80,11 @@ typedef enum {
     VIS_COORD_PIXEL = 1  /* x,y are integer pixels >= 0 */
 } vis_coord_mode_t;
 
+/* Model advice only. Native policy must independently authorize input. */
+typedef enum { VIS_RISK_UNKNOWN = 0, VIS_RISK_LOW, VIS_RISK_HIGH } vis_risk_t;
+typedef enum { VIS_LIMIT_UNKNOWN = 0, VIS_LIMIT_FREE_DAY, VIS_LIMIT_FREE_MINUTE,
+               VIS_LIMIT_UPSTREAM } vis_limit_t;
+
 /*
  * Parsed plan. Fields are meaningful only for the matching action:
  *   CLICK : coord + (nx,ny) or (px,py)
@@ -91,6 +96,7 @@ typedef enum {
  */
 typedef struct {
     vis_action_t     action;
+    vis_risk_t       risk; /* missing risk defaults to unknown */
     vis_coord_mode_t coord;
     double           nx;
     double           ny;
@@ -117,7 +123,7 @@ typedef struct {
 
 typedef struct {
     const char *api_key; /* caller-owned; never logged */
-    const char *model;   /* must be allowlisted and end with ":free" */
+    const char *model;   /* allowlisted free model or openrouter/free */
 
     uint32_t resolve_timeout_ms; /* 0 => default 5000, clamped */
     uint32_t connect_timeout_ms; /* 0 => default 5000, clamped */
@@ -130,6 +136,8 @@ typedef struct {
 typedef struct {
     vis_plan_t plan;
     uint32_t   http_status;
+    vis_limit_t limit_source;
+    uint32_t   retry_after_seconds;
     size_t     request_len;
     size_t     response_len;
 } vis_result_t;
@@ -139,7 +147,7 @@ typedef struct {
 /* Fill cfg with safe defaults (NULL key/model, bounded timeouts, dry_run=false). */
 void vis_config_init(vis_config_t *cfg);
 
-/* True only for an exact entry in the explicit ":free" model allowlist. */
+/* True only for an exact allowlisted free model or the free router. */
 bool vis_model_allowed(const char *model);
 
 /*
@@ -179,6 +187,9 @@ int vis_parse_plan(const char *json, size_t json_len, vis_plan_t *out);
  * rejected. Missing content returns VIS_ERR_CONTENT.
  */
 int vis_parse_completion(const char *json, size_t json_len, vis_plan_t *out);
+
+/* Classify known provider error metadata without exposing its message. */
+vis_limit_t vis_classify_limit(const char *json, size_t json_len);
 
 /*
  * Build the request, optionally perform one HTTPS POST to

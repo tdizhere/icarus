@@ -10,6 +10,7 @@
 #define _WIN32_WINNT 0x0A00
 
 #include <windows.h>
+#include <shellapi.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -31,6 +32,7 @@
 #include "voice.h"
 #include "credential.h"
 #include "quota.h"
+#include "panel.h"
 
 #define ICARUS_VERSION_LINE    "icarus 0.1.0 (zero-heap C11 core)"
 #define ICARUS_FRAME_W         256u
@@ -1013,6 +1015,34 @@ int main(int argc, char **argv)
 {
     bool synthetic = false;
     SetProcessDPIAware();
+    if (argc == 1 || (argc == 2 && strcmp(argv[1], "--panel") == 0)) {
+        DWORD processes[2];
+        HWND console = GetConsoleWindow();
+        void *job = sg_create_ram_job_limit_breakaway(SKYDIVE_MAX_RAM_BYTES);
+        if (!job || !sg_assign_self_to_job(job)) return 1;
+        if (console && GetConsoleProcessList(processes, 2) == 1) ShowWindow(console, SW_HIDE);
+        return icarus_panel_run();
+    }
+    if (argc >= 2 && (strcmp(argv[1], "--panel-guide") == 0 ||
+                      strcmp(argv[1], "--panel-execute") == 0)) {
+        int wide_argc = 0, n, rc;
+        wchar_t **wide_argv = CommandLineToArgvW(GetCommandLineW(), &wide_argc);
+        char task[801] = {0};
+        if (!wide_argv || wide_argc != 3) { if (wide_argv) LocalFree(wide_argv); return 2; }
+        n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide_argv[2], -1,
+                                task, sizeof(task), NULL, NULL);
+        LocalFree(wide_argv);
+        if (n <= 1) return 2;
+        rc = icarus_session_run(task, strcmp(argv[1], "--panel-execute") == 0);
+        SecureZeroMemory(task, sizeof(task));
+        return rc;
+    }
+    if (argc == 2 && strcmp(argv[1], "--recover-vision-budget") == 0) {
+        if (!vq_recover_legacy_pause()) {
+            puts("No recoverable legacy pause. Current limits and cooldowns remain in effect."); return 1;
+        }
+        puts("Legacy local pause recovered. Provider limits still apply."); return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "--pause-vision-today") == 0) {
         if (!vq_block_day()) { puts("Could not pause request budget."); return 1; }
         puts("Vision requests paused until the next UTC day."); return 0;
@@ -1028,6 +1058,7 @@ int main(int argc, char **argv)
         return icarus_voice_run(1, path, strcmp(argv[1], "--voice-preview-wav") == 0);
     }
     if (argc == 2 && strcmp(argv[1], "--vision-smoke") == 0) return icarus_vision_smoke();
+    if (argc == 2 && strcmp(argv[1], "--cursor-check") == 0) return icarus_cursor_check();
     if (argc == 4 && strcmp(argv[1], "--remember") == 0) {
         if (mem_init(&g_memory, "memory/icarus.md") != MEM_OK ||
             mem_load(&g_memory) != MEM_OK ||

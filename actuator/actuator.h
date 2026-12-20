@@ -31,7 +31,8 @@ typedef enum {
     ACT_TYPE_UNICODE = 1, /* literal unicode code units via KEYEVENTF_UNICODE */
     ACT_KEY_CHORD    = 2, /* key down in order, key up in reverse */
     ACT_PASTE_TEXT   = 3, /* zero-heap clipboard-free paste: text + \n/\t keys */
-    ACT_LAUNCH_APP   = 4  /* delegated to sg_launch_detached() */
+    ACT_LAUNCH_APP   = 4, /* delegated to sg_launch_detached() */
+    ACT_MOVE_ABS     = 5  /* move pointer to an in-bounds virtual desktop point */
 } act_kind_t;
 
 typedef enum {
@@ -57,7 +58,7 @@ typedef struct {
 typedef struct {
     act_kind_t kind;
 
-    /* ACT_CLICK_ABS */
+    /* ACT_CLICK_ABS / ACT_MOVE_ABS */
     int32_t      x;
     int32_t      y;
     act_button_t button;
@@ -97,6 +98,9 @@ act_point_t act_clamp_point(int32_t x, int32_t y);
  */
 bool act_build_mouse_click(INPUT *out, size_t cap, size_t *out_count,
                            act_point_t pt, act_button_t button, uint16_t click_count);
+
+/* Build one absolute movement event. Reject points outside the virtual desktop. */
+bool act_build_mouse_move(INPUT *out, size_t cap, size_t *out_count, act_point_t pt);
 
 /*
  * Build one keyboard INPUT for a unicode code unit: wVk = 0, wScan = ch,

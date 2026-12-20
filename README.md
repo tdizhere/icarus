@@ -49,17 +49,21 @@ screen or audio data to a provider.
 ## Voice-to-GUI prototype
 
 ```powershell
+.\icarus.exe                    # Open the desktop control panel.
 .\icarus.exe --key-setup       # Enter a rotated OpenRouter key at the hidden prompt.
 .\icarus.exe --voice-preview   # Check local dictation without network access.
 .\icarus.exe --voice-guide     # Dictate a task and preview the next step.
-.\icarus.exe --voice-execute   # Dictate a task and approve each proposed input.
+.\icarus.exe --voice-execute   # Dictate a task; review actions requiring confirmation.
 ```
 
-Say a task such as “Open the calculator application.” Confirm the recognized task, then consent to sharing the primary desktop screenshot. Focus the target window within five seconds. Close private windows and notifications first. Free providers may log screenshots and task text. Move the mouse or press Escape to stop. Each proposed input requires approval.
+Say “Open Spotify” to launch the installed app locally. This shortcut uses no cloud request and does not move the pointer. Other tasks use desktop screenshots and task text sent to OpenRouter. Focus the target window within five seconds and close private windows and notifications first. Free providers may log the data. Move the mouse or press Escape to stop. Verified routine actions can run automatically. Unverified, uncertain, or sensitive actions require a Yes/No review.
 
 `--key-setup` stores the key in the current user’s Windows Credential Manager. An existing `OPENROUTER_API_KEY` environment variable takes precedence. Never place keys in source files or command arguments. Rotate any key shared in chat.
 
-The prototype permits at most four requests per session, one every five seconds, and twelve per UTC day across launches from the same installation. A 429 pauses requests until the next UTC day. `--pause-vision-today` also pauses them. There are no application retries or paid fallbacks. `ICARUS_VISION_MODEL` can select an allowlisted free model. Availability varies by provider. The default is `google/gemma-4-31b-it:free`.
+The prototype permits at most four requests per session, one every five seconds, and twelve per UTC day across launches from the same installation. HTTP 429 causes a minimum 60-second local cooldown. The app respects numeric Retry-After headers and pauses until the next UTC day when OpenRouter identifies a daily limit. `--pause-vision-today` pauses until the next UTC day. `--recover-vision-budget` recovers a saturated legacy pause once, after 60 seconds. There are no application retries or paid fallbacks. The default `openrouter/free` selects a free model with the required input features. `ICARUS_VISION_MODEL` selects a specific allowlisted free model. Availability and output quality vary by provider.
+
+GUI clicks move the real pointer along a visible path. Set `ICARUS_CURSOR_SPEED` to 1–10 to adjust its speed. The safety gate checks each movement and physical input interrupts it.
+Run `.\icarus.exe --cursor-check` for an opt-in, local 40-pixel movement and return test.
 
 ## Local voice proof
 
@@ -83,4 +87,6 @@ The PowerShell demonstration maps two phrases to fixed text in an Icarus-owned e
 .\icarus.exe --recall preferred_browser
 ```
 
-The session asks for consent before sending desktop screenshots and task text to OpenRouter. Execute mode requests approval for each proposed input and checks the foreground window and screen again. It stops on physical input or a failed check. `--vision-smoke` uses a synthetic image and consumes one request. Live tests encountered provider errors and rate limiting, so a complete live model-driven GUI run remains unverified. The headless self-test uses synthetic pixels. Use `--self-test` on an interactive desktop to check actual GDI capture.
+The session displays a sharing notice before sending desktop screenshots and task text to OpenRouter. Execute mode checks the foreground window and screen before input. It stops on physical input or a failed check. `--vision-smoke` uses a synthetic image and consumes one request. Live tests encountered provider rate limits, so a complete live model-driven GUI run remains unverified. The headless self-test uses synthetic pixels. Use `--self-test` on an interactive desktop to check actual GDI capture.
+
+The [OpenAI Skydive baseline](https://openai.com/index/meet-skydive/) combines live voice, screen understanding, pointing, and interactive control. Icarus currently uses one-shot dictation and screenshot planning. Continuous listening, live steering, streaming perception, and reliable multi-step recovery remain product milestones.

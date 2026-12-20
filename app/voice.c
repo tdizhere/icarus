@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
+#include <wctype.h>
 #include "voice.h"
 #include "session.h"
 #include "credential.h"
@@ -117,33 +118,29 @@ int icarus_voice_run(int execute, const wchar_t *wav_path, int preview_only)
 {
     wchar_t words[900] = {0};
     char task[901] = {0};
-    char answer[16];
     HRESULT hr;
     int rc = 1, n;
+    size_t i;
     void *job;
-    if (!preview_only) {
-        char key[512];
-        int available = ic_credential_load(key, sizeof(key));
-        SecureZeroMemory(key, sizeof(key));
-        if (!available) { puts("OpenRouter key missing or invalid. Run --key-setup."); return 1; }
-    }
     job = sg_create_ram_job_limit_breakaway(SKYDIVE_MAX_RAM_BYTES);
     if (!job || !sg_assign_self_to_job(job)) { puts("Could not apply the agent memory limit."); return 1; }
     if (!wav_path) {
-        printf("Open the default microphone for local dictation? Type YES: "); fflush(stdout);
-        if (!fgets(answer, sizeof(answer), stdin) || strcmp(answer, "YES\n") != 0) return 2;
+        puts("Opening the default microphone for local dictation. Press Escape to cancel.");
+        fflush(stdout);
     }
     hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
     if (FAILED(hr)) return 1;
     if (!dictate(wav_path, words, sizeof(words) / sizeof(words[0]))) {
         puts("No usable speech recognized. No action taken."); goto done;
     }
+    for (i = 0; words[i]; ++i) {
+        if (iswcntrl((wint_t)words[i])) { puts("Task contains invalid control characters."); goto done; }
+    }
     n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, words, -1, task, sizeof(task), NULL, NULL);
     if (n <= 1 || n > 801) { puts("Task is too long or invalid."); goto done; }
     if (preview_only) { wprintf(L"Recognized task: %ls\n", words); rc = 0; goto done; }
     wprintf(L"Recognized task: %ls\n", words);
-    printf("Use this task? Type YES: "); fflush(stdout);
-    if (!fgets(answer, sizeof(answer), stdin) || strcmp(answer, "YES\n") != 0) { rc = 2; goto done; }
+    fflush(stdout);
     CoUninitialize();
     rc = icarus_session_run(task, execute);
     SecureZeroMemory(task, sizeof(task)); SecureZeroMemory(words, sizeof(words));

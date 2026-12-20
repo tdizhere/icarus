@@ -314,6 +314,16 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             Required = $false
         })
         $TestSuites.Add([pscustomobject]@{
+            Name = 'risk_policy'; ModuleC = 'kernel\risk_policy.c'
+            TestC = 'tests\safety\test_risk_policy.c'; ExeName = 'tests\safety\test_risk_policy.exe'
+            Libs = @('-lpsapi', '-lshell32'); Required = $true
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name = 'local_launch'; ModuleC = 'app\local_launch.c'
+            TestC = 'tests\app\test_local_launch.c'; ExeName = 'tests\app\test_local_launch.exe'
+            Libs = @('-lpsapi', '-lshell32', '-lole32', '-luuid'); Required = $true
+        })
+        $TestSuites.Add([pscustomobject]@{
             Name     = 'perception'
             ModuleC  = 'perception\perception.c'
             TestC    = 'tests\perception\test_perception.c'
@@ -412,7 +422,7 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             if ($HasSafetyCore -and ($suite.Name -ine 'safety_gate')) {
                 $sources.Add('kernel\safety_gate.c')
             }
-            if ($suite.Name -ieq 'actuator') {
+            if ($suite.Name -ieq 'actuator' -or $suite.Name -ieq 'local_launch') {
                 $sources.Add('kernel\launcher.c')
             }
             if ($suite.Name -ieq 'demo') {
@@ -422,7 +432,7 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             $sources.Add($suite.TestC)
 
             $gccArgs = New-Object System.Collections.Generic.List[string]
-            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Idemo', '-Inet'))
+            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Idemo', '-Inet', '-Iapp'))
             $gccArgs.AddRange($sources)
             $gccArgs.Add('-o')
             $gccArgs.Add($suite.ExeName)
@@ -478,6 +488,7 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
         $voiceFixtureArgs = @('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s',
             '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Ibrain', '-Inet', '-Iapp',
             'tests\app\test_voice_session.c', 'app\voice.c', 'app\session.c',
+            'app\local_launch.c', 'kernel\risk_policy.c',
             'kernel\safety_gate.c', 'kernel\launcher.c', 'perception\perception.c',
             'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c', 'net\credential.c',
             '-o', 'tests\app\test_voice_session.exe', '-lgdi32', '-luser32', '-lwinmm',
@@ -492,7 +503,8 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
         $appExe = Join-Path $RepoRoot 'icarus.exe'
         $appArgs = @('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s',
             '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Inet',
-            'app\main.c', 'kernel\safety_gate.c', 'kernel\launcher.c',
+            'app\main.c', 'app\panel.c', 'kernel\safety_gate.c', 'kernel\launcher.c',
+            'app\local_launch.c', 'kernel\risk_policy.c',
             'kernel\allowlist.c', 'perception\perception.c',
             'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c',
             'memory\memory.c', 'brain\brain.c', 'app\session.c', 'app\session_backend.c',

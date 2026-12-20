@@ -28,5 +28,9 @@ int main(void)
     check(vq_reserve_at(&s, 86400u * 101u) && s.count == 1, "UTC day resets budget");
     s.day++;
     check(!vq_reserve_at(&s, 86400u * 101u + 10u), "inconsistent state denied");
+    s.day = 101; s.blocked_until = 86400u * 101u + 120u;
+    check(!vq_reserve_at(&s, 86400u * 101u + 119u), "provider cooldown enforced");
+    check(vq_reserve_at(&s, 86400u * 101u + 120u) && !s.blocked_until,
+          "provider cooldown expires without resetting daily count");
     return failures != 0;
 }

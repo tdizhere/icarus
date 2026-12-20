@@ -625,6 +625,40 @@ int main(void)
     rc = act_execute(&st, &req, now, &cmd, true, &dec);
     check(rc == ACT_ERR_LAUNCH, "F18 launch of non-exe path rejected");
 
+    /* ================= H. gated pointer movement ================= */
+    {
+        act_point_t origin, size, point;
+        INPUT input;
+        size_t count = 99;
+        bool have_bounds = act_get_virtual_bounds(&origin, &size);
+        check(have_bounds, "H1 virtual bounds available");
+        if (have_bounds) {
+            point = origin;
+            check(act_build_mouse_move(&input, 1, &count, point) && count == 1 &&
+                  input.type == INPUT_MOUSE && input.mi.dx == 0 && input.mi.dy == 0 &&
+                  input.mi.dwFlags == (MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK),
+                  "H2 move emits only absolute motion");
+            point.x = INT32_MAX;
+            check(!act_build_mouse_move(&input, 1, &count, point) && count == 0,
+                  "H3 out-of-bounds move rejected");
+            check(!act_build_mouse_move(&input, 0, &count, origin) && count == 0,
+                  "H4 insufficient capacity rejected");
+            init_state(&st);
+            req = make_req(st.epoch, now);
+            cmd = make_click(origin.x, origin.y);
+            cmd.kind = ACT_MOVE_ABS;
+            check(act_execute(&st, &req, now, &cmd, true, &dec) == ACT_OK,
+                  "H5 gated in-bounds move dry-run accepted");
+            cmd.x = INT32_MAX;
+            check(act_execute(&st, &req, now, &cmd, true, &dec) == ACT_ERR_BAD_INPUT,
+                  "H6 dry-run rejects out-of-bounds move");
+            cmd.x = origin.x;
+            req.action = SG_ACT_READ_ONLY;
+            check(act_execute(&st, &req, now, &cmd, true, &dec) == ACT_ERR_BAD_INPUT,
+                  "H7 read-only request cannot move pointer");
+        }
+    }
+
     /* ================= G. RSS budget ================= */
     {
         size_t rss = sg_get_process_ram_bytes();

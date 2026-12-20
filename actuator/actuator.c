@@ -117,6 +117,23 @@ static bool act_vk_is_extended(uint16_t vk)
 
 /* ---------- SendInput struct builders ---------- */
 
+bool act_build_mouse_move(INPUT *out, size_t cap, size_t *out_count, act_point_t pt)
+{
+    act_point_t origin, size;
+    if (out_count) *out_count = 0;
+    if (!out || !out_count || cap < 1 || !act_get_virtual_bounds(&origin, &size)) return false;
+    if ((int64_t)pt.x < origin.x || (int64_t)pt.y < origin.y ||
+        (int64_t)pt.x >= (int64_t)origin.x + size.x ||
+        (int64_t)pt.y >= (int64_t)origin.y + size.y) return false;
+    memset(out, 0, sizeof(*out));
+    out->type = INPUT_MOUSE;
+    out->mi.dx = (LONG)act_norm_axis(pt.x, origin.x, size.x);
+    out->mi.dy = (LONG)act_norm_axis(pt.y, origin.y, size.y);
+    out->mi.dwFlags = MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK;
+    *out_count = 1;
+    return true;
+}
+
 bool act_build_mouse_click(INPUT *out, size_t cap, size_t *out_count,
                            act_point_t pt, act_button_t button, uint16_t click_count)
 {
@@ -271,6 +288,14 @@ static act_status_t act_validate(const act_command_t *cmd, const sg_request_t *r
     if (!cmd || !req) return ACT_ERR_BAD_INPUT;
 
     switch (cmd->kind) {
+    case ACT_MOVE_ABS: {
+        INPUT input;
+        size_t count;
+        act_point_t pt = {cmd->x, cmd->y};
+        if (!act_req_is_gui_app(req) || !act_build_mouse_move(&input, 1, &count, pt))
+            return ACT_ERR_BAD_INPUT;
+        return ACT_OK;
+    }
     case ACT_CLICK_ABS:
         if (!act_req_is_gui_app(req)) return ACT_ERR_BAD_INPUT;
         if (cmd->click_count == 0 || cmd->click_count > (uint16_t)ACT_MAX_CLICKS)
@@ -417,6 +442,13 @@ int act_execute(const sg_control_state_t *st,
 
     /* 5. Real injection. */
     switch (cmd->kind) {
+    case ACT_MOVE_ABS: {
+        INPUT input;
+        size_t count = 0;
+        act_point_t pt = {cmd->x, cmd->y};
+        if (!act_build_mouse_move(&input, 1, &count, pt)) return (int)ACT_ERR_BAD_INPUT;
+        return act_send(&input, count);
+    }
     case ACT_CLICK_ABS: {
         INPUT ins[ACT_MAX_CLICKS * 2];
         size_t n = 0;

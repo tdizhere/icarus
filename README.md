@@ -40,3 +40,14 @@ icarus/
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\ci\check_budget.ps1
 ```
+
+The gate builds `icarus.exe`. Run `.\icarus.exe --demo` to open a controlled
+test window and observe real typing through the safety gate and HUD. Moving
+the mouse or pressing a key stops the demo. `--live-check` exercises desktop
+capture and hooks for up to 10 seconds. `--mic-check` opens the microphone
+for five seconds and processes audio locally. These diagnostics do not send
+screen or audio data to a provider.
+
+The model-driven session and network transport are still in development.
+The headless self-test uses synthetic capture pixels. Use `--self-test` on
+an interactive desktop to check actual GDI capture.

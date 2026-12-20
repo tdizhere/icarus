@@ -591,6 +591,8 @@ static void test_12_job_object(void)
 
 int main(void)
 {
+    sg_control_state_t guard_state;
+    sg_request_t guard_req;
     printf("Skydive-OS safety_gate adversarial tests (12 groups)\n");
     test_01_green();
     test_02_yellow();
@@ -603,6 +605,15 @@ int main(void)
     test_09_killswitch();
     test_10_stale_epoch();
     test_11_safe_delete_dry_run();
+    sg_control_init(&guard_state, QPC_FREQ, ESC_MS);
+    guard_req = make_req((sg_action_t)999, NULL, SG_SCOPE_NONE, false, 0, 1000000);
+    confirm_req(&guard_req, 1);
+    check(sg_evaluate(&guard_state, &guard_req, 1000000).verdict == SG_DENY_BAD_INPUT,
+          "13.1 unknown action denied even when confirmed");
+    guard_req = make_req(SG_ACT_READ_ONLY, NULL, SG_SCOPE_NONE, false, 0, 1000000);
+    guard_state.qpc_freq = 0;
+    check(sg_evaluate(&guard_state, &guard_req, 1000000).verdict == SG_DENY_BAD_INPUT,
+          "13.2 missing monotonic frequency denied");
     test_12_job_object();
 
     printf("\n=== SUMMARY: %d tests, %d passed, %d failed (12/12 groups covered) ===\n",

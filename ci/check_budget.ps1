@@ -270,7 +270,7 @@ if ($G5Hits.Count -gt 0) {
 }
 
 # ---------------------------------------------------------------------------
-# Gate 6: Compile & run safety_gate + auto-detected paired test_*.c modules
+# Gate 6: Compile and run native suites and the unified self-test
 # ---------------------------------------------------------------------------
 $GccPath = 'C:\msys64\ucrt64\bin\gcc.exe'
 if (-not (Test-Path -LiteralPath $GccPath -PathType Leaf)) {
@@ -326,7 +326,7 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             ModuleC  = 'hooks_audio\hooks_audio.c'
             TestC    = 'tests\hooks_audio\test_hooks_audio.c'
             ExeName  = 'tests\hooks_audio\test_hooks_audio.exe'
-            Libs     = @('-lwinmm', '-luser32', '-lpsapi', '-lshell32')
+            Libs     = @('-lwinmm', '-luser32', '-lpsapi', '-lshell32', '-lole32', '-luuid')
             Required = $false
         })
         $TestSuites.Add([pscustomobject]@{
@@ -352,6 +352,26 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             ExeName  = 'tests\actuator\test_actuator.exe'
             Libs     = @('-luser32', '-lpsapi', '-lshell32')
             Required = $false
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name = 'memory'; ModuleC = 'memory\memory.c'
+            TestC = 'tests\memory\test_memory.c'; ExeName = 'tests\memory\test_memory.exe'
+            Libs = @('-lpsapi', '-lshell32'); Required = $true
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name = 'brain'; ModuleC = 'brain\brain.c'
+            TestC = 'tests\brain\test_brain.c'; ExeName = 'tests\brain\test_brain.exe'
+            Libs = @('-lpsapi', '-lshell32'); Required = $true
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name = 'world'; ModuleC = 'brain\world.c'
+            TestC = 'tests\brain\test_world.c'; ExeName = 'tests\brain\test_world.exe'
+            Libs = @('-lpsapi', '-lshell32'); Required = $true
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name = 'demo'; ModuleC = 'demo\demo.c'
+            TestC = 'tests\demo\test_demo.c'; ExeName = 'tests\demo\test_demo.exe'
+            Libs = @('-luser32', '-lpsapi', '-lshell32'); Required = $true
         })
 
         foreach ($suite in $TestSuites) {
@@ -380,10 +400,14 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             if ($suite.Name -ieq 'actuator') {
                 $sources.Add('kernel\launcher.c')
             }
+            if ($suite.Name -ieq 'demo') {
+                $sources.Add('actuator\actuator.c')
+                $sources.Add('kernel\launcher.c')
+            }
             $sources.Add($suite.TestC)
 
             $gccArgs = New-Object System.Collections.Generic.List[string]
-            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator'))
+            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Idemo'))
             $gccArgs.AddRange($sources)
             $gccArgs.Add('-o')
             $gccArgs.Add($suite.ExeName)
@@ -423,6 +447,37 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
                 foreach ($nl in $noteLines) {
                     Write-Output ("       {0}" -f $nl.Value.Trim())
                 }
+            }
+        }
+
+        # Build the application from source on every run. Headless CI exercises
+        # the tile pipeline with synthetic pixels and reports the capture skip.
+        $abiCheck = Invoke-NativeWithTimeout -FilePath $GccPath -Arguments @('-Wall', '-Wextra', '-Werror', '-std=c11', '-Inet', '-fsyntax-only', 'tests\net\test_net_abi.c') -WorkingDirectory $RepoRoot -TimeoutMs 30000
+        if ($abiCheck.TimedOut -or $abiCheck.ExitCode -ne 0) {
+            Write-Output ("[FAIL] C ABI layout compilation: {0}" -f $abiCheck.StdErr)
+            Add-Failure 'C ABI layout compilation failed'
+        } else {
+            Write-Output '[PASS] C ABI layout compilation (Rust link not tested)'
+        }
+        $appExe = Join-Path $RepoRoot 'icarus.exe'
+        $appArgs = @('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s',
+            '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain',
+            'app\main.c', 'kernel\safety_gate.c', 'kernel\launcher.c',
+            'kernel\allowlist.c', 'perception\perception.c',
+            'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c',
+            'memory\memory.c', 'brain\brain.c',
+            '-o', 'icarus.exe', '-lgdi32', '-luser32', '-lwinmm', '-lpsapi', '-lshell32', '-lole32', '-luuid')
+        $appBuild = Invoke-NativeWithTimeout -FilePath $GccPath -Arguments $appArgs -WorkingDirectory $RepoRoot -TimeoutMs 60000
+        if ($appBuild.TimedOut -or $appBuild.ExitCode -ne 0) {
+            Write-Output ("[FAIL] Gate 7 application build: {0}" -f $appBuild.StdErr)
+            Add-Failure 'Application build failed'
+        } else {
+            $appTest = Invoke-NativeWithTimeout -FilePath $appExe -Arguments @('--self-test-headless') -WorkingDirectory $RepoRoot -TimeoutMs 30000
+            if ($appTest.TimedOut -or $appTest.ExitCode -ne 0 -or $appTest.StdOut -notmatch 'SELF-TEST SUMMARY: \d+/\d+ stages passed \(PASS\)') {
+                Write-Output ("[FAIL] Gate 7 application self-test: {0} {1}" -f $appTest.StdOut, $appTest.StdErr)
+                Add-Failure 'Application self-test failed'
+            } else {
+                Write-Output ("[PASS] Gate 7 application: {0}" -f (($appTest.StdOut -split "`n" | Where-Object { $_ -match 'SELF-TEST SUMMARY:' }) -join ' '))
             }
         }
     } finally {

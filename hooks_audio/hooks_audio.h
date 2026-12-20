@@ -147,6 +147,17 @@ size_t ha_pcm_ring_available_write(const ha_pcm_ring_t *r);
 size_t ha_pcm_ring_write(ha_pcm_ring_t *r, const int16_t *samples, size_t count);
 size_t ha_pcm_ring_read(ha_pcm_ring_t *r, int16_t *out_samples, size_t count);
 
+/* Shared-mode WASAPI capture. Start, poll and stop on the same COM thread.
+ * Start opens the microphone; callers must obtain user permission first. */
+typedef struct {
+    void *client;
+    void *capture;
+    bool com_initialized;
+} ha_wasapi_t;
+bool ha_wasapi_start(ha_wasapi_t *session);
+bool ha_wasapi_poll(ha_wasapi_t *session, ha_pcm_ring_t *ring);
+void ha_wasapi_stop(ha_wasapi_t *session);
+
 /* VAD output flags */
 #define HA_VAD_NONE          0u
 #define HA_VAD_SPEECH_START  (1u << 0)

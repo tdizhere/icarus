@@ -260,7 +260,8 @@ sg_decision_t sg_evaluate(const sg_control_state_t *st,
     sg_lane_t lane;
     bool path_required;
 
-    if (!st || !req) {
+    if (!st || !req || (unsigned int)req->action > (unsigned int)SG_ACT_GUI_INPUT ||
+        st->qpc_freq <= 0) {
         return sg_decide(SG_DENY_BAD_INPUT,
                          req ? sg_classify_lane(req->action) : SG_LANE_RED,
                          "bad_input");
@@ -341,12 +342,14 @@ void *sg_create_ram_job_limit(uint64_t max_bytes)
 {
     HANDLE h;
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION info;
+    if (max_bytes == 0 || max_bytes > (uint64_t)(~(SIZE_T)0)) return NULL;
     h = CreateJobObjectW(NULL, NULL);
     if (!h) return NULL;
     memset(&info, 0, sizeof(info));
     info.BasicLimitInformation.LimitFlags =
-        JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_JOB_MEMORY | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     info.ProcessMemoryLimit = (SIZE_T)max_bytes;
+    info.JobMemoryLimit = (SIZE_T)max_bytes;
     if (!SetInformationJobObject(h, JobObjectExtendedLimitInformation, &info, sizeof(info))) {
         CloseHandle(h);
         return NULL;

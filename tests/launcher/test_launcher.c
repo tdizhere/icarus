@@ -618,6 +618,9 @@ static void test_04_job_object_flags(void)
           "4.7 JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK NOT set");
     check((uint64_t)info.ProcessMemoryLimit == SKYDIVE_MAX_RAM_BYTES,
           "4.8 ProcessMemoryLimit == 100 MB");
+    check((flags & JOB_OBJECT_LIMIT_JOB_MEMORY) != 0 &&
+          (uint64_t)info.JobMemoryLimit == SKYDIVE_MAX_RAM_BYTES,
+          "4.9 aggregate job commit limit == 100 MB");
 
     sg_close_job(job);
 }

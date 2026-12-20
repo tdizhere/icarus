@@ -1,10 +1,100 @@
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0A00
+#define COBJMACROS
 
 #include <windows.h>
+#include <initguid.h>
+#include <mmdeviceapi.h>
+#include <audioclient.h>
 #include <string.h>
 
 #include "hooks_audio.h"
+
+bool ha_wasapi_start(ha_wasapi_t *session)
+{
+    IMMDeviceEnumerator *enumerator = NULL;
+    IMMDevice *device = NULL;
+    IAudioClient *client = NULL;
+    IAudioCaptureClient *capture = NULL;
+    WAVEFORMATEX format;
+    HRESULT hr;
+    if (!session) return false;
+    memset(session, 0, sizeof(*session));
+    hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    if (FAILED(hr)) return false;
+    session->com_initialized = true;
+    hr = CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL,
+                          &IID_IMMDeviceEnumerator, (void **)&enumerator);
+    if (SUCCEEDED(hr)) hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(enumerator, eCapture, eConsole, &device);
+    if (SUCCEEDED(hr)) hr = IMMDevice_Activate(device, &IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&client);
+    memset(&format, 0, sizeof(format));
+    format.wFormatTag = WAVE_FORMAT_PCM;
+    format.nChannels = 1;
+    format.nSamplesPerSec = HA_AUDIO_SAMPLE_RATE;
+    format.wBitsPerSample = 16;
+    format.nBlockAlign = 2;
+    format.nAvgBytesPerSec = HA_AUDIO_SAMPLE_RATE * 2u;
+    if (SUCCEEDED(hr)) hr = IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_SHARED,
+        AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+        1000000, 0, &format, NULL);
+    if (SUCCEEDED(hr)) hr = IAudioClient_GetService(client, &IID_IAudioCaptureClient, (void **)&capture);
+    if (SUCCEEDED(hr)) hr = IAudioClient_Start(client);
+    if (device) IMMDevice_Release(device);
+    if (enumerator) IMMDeviceEnumerator_Release(enumerator);
+    if (FAILED(hr)) {
+        if (capture) IAudioCaptureClient_Release(capture);
+        if (client) IAudioClient_Release(client);
+        ha_wasapi_stop(session);
+        return false;
+    }
+    session->client = client;
+    session->capture = capture;
+    return true;
+}
+
+bool ha_wasapi_poll(ha_wasapi_t *session, ha_pcm_ring_t *ring)
+{
+    IAudioCaptureClient *capture;
+    unsigned packets;
+    if (!session || !session->capture || !ring) return false;
+    capture = (IAudioCaptureClient *)session->capture;
+    for (packets = 0; packets < 32u; ++packets) {
+        UINT32 available = 0, frames = 0;
+        DWORD flags = 0;
+        BYTE *data = NULL;
+        HRESULT hr = IAudioCaptureClient_GetNextPacketSize(capture, &available);
+        if (FAILED(hr)) return false;
+        if (available == 0) return true;
+        hr = IAudioCaptureClient_GetBuffer(capture, &data, &frames, &flags, NULL, NULL);
+        if (FAILED(hr)) return false;
+        if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
+            static const int16_t silence[320] = {0};
+            UINT32 left = frames;
+            while (left) {
+                UINT32 n = left > 320u ? 320u : left;
+                (void)ha_pcm_ring_write(ring, silence, n);
+                left -= n;
+            }
+        } else if (data) {
+            (void)ha_pcm_ring_write(ring, (const int16_t *)data, frames);
+        } else {
+            (void)IAudioCaptureClient_ReleaseBuffer(capture, frames);
+            return false;
+        }
+        if (FAILED(IAudioCaptureClient_ReleaseBuffer(capture, frames))) return false;
+    }
+    return true;
+}
+
+void ha_wasapi_stop(ha_wasapi_t *session)
+{
+    if (!session) return;
+    if (session->client) (void)IAudioClient_Stop((IAudioClient *)session->client);
+    if (session->capture) IAudioCaptureClient_Release((IAudioCaptureClient *)session->capture);
+    if (session->client) IAudioClient_Release((IAudioClient *)session->client);
+    if (session->com_initialized) CoUninitialize();
+    memset(session, 0, sizeof(*session));
+}
 
 /* Verify mirrored Win32 constants at compile time. */
 _Static_assert(HA_WM_KEYDOWN == WM_KEYDOWN, "HA_WM_KEYDOWN mismatch");

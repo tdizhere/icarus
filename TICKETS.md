@@ -3,6 +3,14 @@
 > Aligned with [SPEC.md](SPEC.md) locked 2026-12-20. SpecForge-compatible fields so any skill invoked by the user can execute immediately.
 > Hard invariants on **every** ticket: **`<= 1 GB` disk**, **`<= 100 MB` agent RAM**, **`<= 100 MB` VRAM target** (`500 MB` emergency max), **zero database**, **`$0` paid tools**, **minimal files**, **runnable proof artifact required**.
 
+## Current development checkpoint
+
+- `icarus.exe --demo` passed on the Windows desktop using an Icarus-owned editor, GDI capture, HUD and real gated input. It is a fixed local demonstration.
+- Native memory, risk routing, bounded recovery and semantic observation modules have passing unit tests. Live model-driven integration remains open.
+- WASAPI capture builds. Microphone hardware testing requires an interactive `--mic-check`.
+- The C/Rust ABI header compiles. Rust compilation and C-to-Rust linking remain unverified until the GNU toolchain is available.
+- CI passed 812 native checks and 17 headless application stages. Headless capture uses synthetic pixels.
+
 ---
 
 ## `EPC-001` — Native Safety Kernel & Resource Enforcer (C11)

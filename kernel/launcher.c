@@ -139,9 +139,11 @@ void *sg_create_ram_job_limit_breakaway(uint64_t max_bytes)
      */
     info.BasicLimitInformation.LimitFlags =
         JOB_OBJECT_LIMIT_PROCESS_MEMORY |
+        JOB_OBJECT_LIMIT_JOB_MEMORY |
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
         JOB_OBJECT_LIMIT_BREAKAWAY_OK;
     info.ProcessMemoryLimit = (SIZE_T)max_bytes;
+    info.JobMemoryLimit = (SIZE_T)max_bytes;
 
     if (!SetInformationJobObject(h, JobObjectExtendedLimitInformation, &info, sizeof(info))) {
         CloseHandle(h);

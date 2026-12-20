@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 # Resolve repo root (defaults to script directory)
 if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
     if (-not [string]::IsNullOrWhiteSpace($PSScriptRoot)) {
-        $RepoRoot = $PSScriptRoot
+        $RepoRoot = Split-Path -Parent $PSScriptRoot
     } else {
         $RepoRoot = (Get-Location).Path
     }
@@ -90,7 +90,7 @@ function Invoke-NativeWithTimeout {
     }
 }
 
-Write-Output '=== Skydive-OS Budget & Rule Gate ==='
+Write-Output '=== Icarus Budget & Rule Gate ==='
 Write-Output ("Repo: {0}" -f $RepoRoot)
 
 # Collect all non-.git files once
@@ -222,7 +222,7 @@ if ($DbHits.Count -gt 0) {
 # Gate 5: Zero paid-tool deps & zero stray .md sprawl
 # Allowlist: AGENTS.md, SPEC.md, TICKETS.md, memory/*.md
 # ---------------------------------------------------------------------------
-$MdAllowRegex      = '(?i)^(?:AGENTS\.md|SPEC\.md|TICKETS\.md|memory/[^/]+\.md)$'
+$MdAllowRegex      = '(?i)^(?:README\.md|AGENTS\.md|SPEC\.md|TICKETS\.md|memory/[^/]+\.md)$'
 $ManifestNameRegex = '(?i)^(?:Cargo\.toml|package\.json|package-lock\.json|requirements.*\.txt|pyproject\.toml|Pipfile|go\.mod)$'
 $CodeDepExts       = @('.c', '.h', '.rs', '.py', '.js', '.ts', '.ps1', '.sh')
 $PaidManifestRegex = '(?i)(?:^|[\s"''/@\[,:=-])(?:openai|anthropic|elevenlabs|deepgram|pinecone|cohere|replicate|azure-ai-openai|azure_openai|langchain-openai|langchain-anthropic)(?:$|[\s"''\]\[,:;=<>~^/])'
@@ -240,7 +240,7 @@ foreach ($item in $MdFiles) {
 }
 
 foreach ($item in $AllFiles) {
-    if ($item.Rel -ieq 'check_budget.ps1') { continue }
+    if ($item.Rel -ieq 'ci/check_budget.ps1') { continue }
     $isManifest = ($item.Name -match $ManifestNameRegex)
     $isBuild    = ($item.Name -ieq 'Makefile') -or ($item.Name -ieq 'CMakeLists.txt')
     $isCodeDep  = ($CodeDepExts -contains $item.Ext) -or $isBuild
@@ -293,40 +293,42 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
         $env:PATH = "$GccDir;$PrevPath"
     }
     try {
-        $HasSafetyCore = Test-Path -LiteralPath (Join-Path $RepoRoot 'safety_gate.c') -PathType Leaf
+        $HasSafetyCore = Test-Path -LiteralPath (Join-Path $RepoRoot 'kernel\safety_gate.c') -PathType Leaf
         $TestSuites = New-Object System.Collections.Generic.List[object]
 
-        # Required baseline suite: safety_gate
+        # Domain-driven suites
         $TestSuites.Add([pscustomobject]@{
             Name     = 'safety_gate'
-            ModuleC  = 'safety_gate.c'
-            TestC    = 'test_safety.c'
-            ExeName  = 'test_safety.exe'
+            ModuleC  = 'kernel\safety_gate.c'
+            TestC    = 'tests\safety\test_safety.c'
+            ExeName  = 'tests\safety\test_safety.exe'
             Libs     = @('-lpsapi', '-lshell32')
             Required = $true
         })
-
-        # Auto-detect any additional root test_*.c paired with its module
-        $RootTests = Get-ChildItem -LiteralPath $RepoRoot -Filter 'test_*.c' -File | Sort-Object Name
-        foreach ($tf in $RootTests) {
-            if ($tf.Name -ieq 'test_safety.c') { continue }
-            $stem = $tf.BaseName.Substring(5) # strip leading "test_"
-            if ([string]::IsNullOrWhiteSpace($stem)) { continue }
-            $libs = switch ($stem.ToLowerInvariant()) {
-                'launcher'    { @('-lpsapi', '-lshell32') }
-                'perception'  { @('-lgdi32', '-lpsapi', '-lshell32') }
-                'hooks_audio' { @('-lwinmm', '-luser32', '-lpsapi', '-lshell32') }
-                default       { @('-lpsapi', '-lshell32', '-lgdi32', '-lwinmm', '-luser32') }
-            }
-            $TestSuites.Add([pscustomobject]@{
-                Name     = $stem
-                ModuleC  = ("{0}.c" -f $stem)
-                TestC    = $tf.Name
-                ExeName  = ("{0}.exe" -f $tf.BaseName)
-                Libs     = $libs
-                Required = $false
-            })
-        }
+        $TestSuites.Add([pscustomobject]@{
+            Name     = 'launcher'
+            ModuleC  = 'kernel\launcher.c'
+            TestC    = 'tests\launcher\test_launcher.c'
+            ExeName  = 'tests\launcher\test_launcher.exe'
+            Libs     = @('-lpsapi', '-lshell32')
+            Required = $false
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name     = 'perception'
+            ModuleC  = 'perception\perception.c'
+            TestC    = 'tests\perception\test_perception.c'
+            ExeName  = 'tests\perception\test_perception.exe'
+            Libs     = @('-lgdi32', '-lpsapi', '-lshell32')
+            Required = $false
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name     = 'hooks_audio'
+            ModuleC  = 'hooks_audio\hooks_audio.c'
+            TestC    = 'tests\hooks_audio\test_hooks_audio.c'
+            ExeName  = 'tests\hooks_audio\test_hooks_audio.exe'
+            Libs     = @('-lwinmm', '-luser32', '-lpsapi', '-lshell32')
+            Required = $false
+        })
 
         foreach ($suite in $TestSuites) {
             $modPath  = Join-Path $RepoRoot $suite.ModuleC
@@ -349,12 +351,12 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             $sources = New-Object System.Collections.Generic.List[string]
             $sources.Add($suite.ModuleC)
             if ($HasSafetyCore -and ($suite.Name -ine 'safety_gate')) {
-                $sources.Add('safety_gate.c')
+                $sources.Add('kernel\safety_gate.c')
             }
             $sources.Add($suite.TestC)
 
             $gccArgs = New-Object System.Collections.Generic.List[string]
-            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s'))
+            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio'))
             $gccArgs.AddRange($sources)
             $gccArgs.Add('-o')
             $gccArgs.Add($suite.ExeName)

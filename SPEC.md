@@ -48,6 +48,11 @@
 | `sw-hooks` | Swarm `hooks-audio` | `gemini-helium-xhigh` | `hooks_audio.{h,c}` + `test_hooks_audio.c` (`TKT-013/014`) | `DONE` | **62/62 `[PASS]`**, `39.0 KB` exe, `5.85 MB` RAM, `31.45 KB` static |
 | `sw-github` | Swarm `github-setup` | `gemini-helium-xhigh` | `.github/workflows/ci.yml` + `gh` check | `DONE` | `ci.yml` written; `gh` CLI missing (needs user install/login) |
 | `sw-verifier` | Swarm `verifier` | `gemini-helium-xhigh` | Independent `-Werror` audit & stdout proof | `DONE` | Caught 2 real bugs (#13), re-verified **257/257 `[PASS]`** (#16) |
+| `oc-orch-01` | OpenCode (`ses_d6c5799a0ffeHE7TPv3Nnsjfz1`) | `opencode/deepseek-v4.1-flash-free` | Wave 2 orchestration & model-map plan | `DONE` | `$0` · ordered `TKT-006 → TKT-015 → TKT-016 → MAIN-LOOP` |
+| `oc-allowlist-01` | OpenCode (`ses_d6c52a8ebffeVqNf4psZiN3Ugj`, `wt-allowlist`) | `opencode/deepseek-v4.1-flash-free` | `kernel/allowlist.{h,c}` + tests (`TKT-006`) | `DONE` | `$0` · **96/96 `[PASS]`**, `0` heap, `0` DB |
+| `oc-hud-01` | OpenCode (`ses_d6c526ff0ffeI2zEG4ZIyMiCd0`, `wt-hud`) | `opencode/nemotron-3.5-super-vl-free` | `hud/hud.{h,c}` (`TKT-015`) | `KILLED` | Stalled >5m28s; killed & replaced (R-10) |
+| `oc-hud-02` | OpenCode (`ses_d6c4afcdefferr52l7bAQavB84`, `wt-hud2`) | `opencode/deepseek-v4.1-flash-free` | `hud/hud.{h,c}` + tests (`TKT-015`) | `DONE` | `$0` · `476 B` state, `7.31 MB` RSS, click-through GDI |
+| `oc-actuator-01` | OpenCode (`ses_d6c521b6fffeJnVfY9k2fNfGp2`, `wt-actuator`) | `opencode/deepseek-v4.1-flash-free` | `actuator/actuator.{h,c}` + tests (`TKT-016`) | `DONE` | `$0` · **78/78 `[PASS]`**, `6.05 MB` RAM, fail-closed gate |
 
 ## 6. Mistake → Rule Log
 | ID | Mistake | Deterministic Rule |
@@ -61,3 +66,4 @@
 | `R-07` | Proposed SQLite/FAISS before `/grill-me` | **Banned.** Enforce zero-DB check in `check_budget.ps1` |
 | `R-08` | Detached child inherited parent stdout pipe (`launcher.c` 5.9/5.11) | Use `DETACHED_PROCESS` + `STARTF_USESTDHANDLES` NULL; regression-tested |
 | `R-09` | `apl_invalidate_epoch` allowed `new_epoch == current_epoch` (5.14) | Enforce strict `new_epoch <= current_epoch` reject; regression-tested |
+| `R-10` | `nemotron-3.5-super-vl-free` stalled >5m on pure C11 generation | Route pure C11 code-gen to `deepseek-v4.1-flash-free`; kill stalled workers promptly |

@@ -14,7 +14,7 @@
 | `TKT-003` | `FTR-001` | 12-group adversarial `test_safety.c` (`oc-test-01`) | foundation | kernel | std | med | 1/5 | `done` | `62/62 [PASS]`, `0 [FAIL]` (`ee93500`, `fa248fd`) |
 | `TKT-004` | `FTR-001` | Add `JOB_OBJECT_LIMIT_BREAKAWAY_OK` + safe child-app launcher (`CREATE_BREAKAWAY_FROM_JOB`) so Chrome/Camera escape the 100 MB cap | foundation | kernel | std | high | 2/5 | `done` | `64/64 [PASS]`, `43.5 KB` exe, `5.77–6.23 MB` RAM, `parent_in_job=1`, `child_in_job=0` |
 | `TKT-005` | `FTR-001` | Add automated budget gate script (`<= 1 GB` disk, zero `sqlite`/`faiss`/`malloc` check in C core, line-count guard on `AGENTS.md`) | foundation | ci | trivial | low | 1/5 | `done` | `check_budget.ps1` exit `0`, negative test exit `1`, `403.86 KB` disk |
-| `TKT-006` | `FTR-001` | Optional allowlist config parser hook (draft-and-pause default + future sandbox-folder Recycle-Bin opt-in) | feature | kernel | std | high | 0/5 | `open` | Tests prove `C:\Windows`/bulk/publish/financial remain hard-blocked even with allowlist enabled |
+| `TKT-006` | `FTR-001` | Optional allowlist config parser hook (draft-and-pause default + future sandbox-folder Recycle-Bin opt-in) | feature | kernel | std | high | 1/5 | `done` | `96/96 [PASS]`, `0` heap, `0` DB (`kernel/allowlist.*`) |
 
 ## `EPC-002` — Zero-Copy Perception, Audio & HUD Body (C11 / Win32)
 | ID | Parent | Title | Tier | Category | Diff | Risk | Attempts | Status | Done Proof |
@@ -24,8 +24,8 @@
 | `TKT-012` | `FTR-010` | Implement QPC-only monotonic `APL` ring `(qpc_tick, frame_seq, intent_id, epoch)` | foundation | kernel | std | med | 2/5 | `done` | Strict monotonic check fixed (R-09), `0.698 us` lookup |
 | `TKT-013` | `EPC-002` | Low-level `WH_KEYBOARD_LL`/`WH_MOUSE_LL` hook thread (`Ctrl+Space` PTT, physical override preemption, 2×`Esc` kill-switch) | foundation | hooks | hard | high | 1/5 | `done` | Included in `62/62 [PASS]` (`hooks_audio.{h,c}`, `5.85 MB` RAM) |
 | `TKT-014` | `EPC-002` | WASAPI mic ring buffer (1 s PCM) + `< 1 MB` energy/ZCR VAD | foundation | audio | std | med | 1/5 | `done` | `32,200 B` static (`31.45 KB`), `62/62 [PASS]` (`test_hooks_audio.exe`) |
-| `TKT-015` | `EPC-002` | Layered click-through GDI `GUIDE` HUD overlay (bounding boxes, step callouts, red-dot live-stream indicator, `0 MB` VRAM) | feature | hud | std | low | 0/5 | `open` | Renders target box + live dot click-through without stealing focus; RSS delta `< 5 MB` |
-| `TKT-016` | `EPC-002` | Hybrid action actuator: Win32/CLI fast-launch + UIA tree lookup + `SendInput` cursor/Unicode paste fallback | foundation | actuator | hard | high | 0/5 | `open` | Every action routes through `safety_gate()` first; verified on Notepad + Browser |
+| `TKT-015` | `EPC-002` | Layered click-through GDI `GUIDE` HUD overlay (bounding boxes, step callouts, red-dot live-stream indicator, `0 MB` VRAM) | feature | hud | std | low | 2/5 | `done` | `hud/hud.*` verified via `ci/check_budget.ps1` (`476 B` state, `7.31 MB` RSS) |
+| `TKT-016` | `EPC-002` | Hybrid action actuator: Win32/CLI fast-launch + UIA tree lookup + `SendInput` cursor/Unicode paste fallback | foundation | actuator | hard | high | 1/5 | `done` | `78/78 [PASS]`, `6.05 MB` RAM (`actuator/actuator.*`, fail-closed) |
 
 ## `EPC-003` — Memory-Safe Rust Network, Parser & Router Layer
 | ID | Parent | Title | Tier | Category | Diff | Risk | Attempts | Status | Done Proof |

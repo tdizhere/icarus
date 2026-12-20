@@ -329,6 +329,30 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             Libs     = @('-lwinmm', '-luser32', '-lpsapi', '-lshell32')
             Required = $false
         })
+        $TestSuites.Add([pscustomobject]@{
+            Name     = 'allowlist'
+            ModuleC  = 'kernel\allowlist.c'
+            TestC    = 'tests\allowlist\test_allowlist.c'
+            ExeName  = 'tests\allowlist\test_allowlist.exe'
+            Libs     = @('-lpsapi', '-lshell32')
+            Required = $false
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name     = 'hud'
+            ModuleC  = 'hud\hud.c'
+            TestC    = 'tests\hud\test_hud.c'
+            ExeName  = 'tests\hud\test_hud.exe'
+            Libs     = @('-lgdi32', '-luser32', '-lpsapi', '-lshell32')
+            Required = $false
+        })
+        $TestSuites.Add([pscustomobject]@{
+            Name     = 'actuator'
+            ModuleC  = 'actuator\actuator.c'
+            TestC    = 'tests\actuator\test_actuator.c'
+            ExeName  = 'tests\actuator\test_actuator.exe'
+            Libs     = @('-luser32', '-lpsapi', '-lshell32')
+            Required = $false
+        })
 
         foreach ($suite in $TestSuites) {
             $modPath  = Join-Path $RepoRoot $suite.ModuleC
@@ -353,10 +377,13 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             if ($HasSafetyCore -and ($suite.Name -ine 'safety_gate')) {
                 $sources.Add('kernel\safety_gate.c')
             }
+            if ($suite.Name -ieq 'actuator') {
+                $sources.Add('kernel\launcher.c')
+            }
             $sources.Add($suite.TestC)
 
             $gccArgs = New-Object System.Collections.Generic.List[string]
-            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio'))
+            $gccArgs.AddRange([string[]]@('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s', '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator'))
             $gccArgs.AddRange($sources)
             $gccArgs.Add('-o')
             $gccArgs.Add($suite.ExeName)

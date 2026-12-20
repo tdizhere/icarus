@@ -47,7 +47,7 @@ No cloud/agent output can execute directly. Every syscall passes `safety_gate(in
 | `ag-res-02` | Antigravity `self` (`55037515`) | `flash` | Research OpenAI Skydive (Dec 14, 2026) | `DONE` | Verified WebRTC live video+audio, Guide/Execute, physical override, 2×`Esc` |
 | `oc-arch-01` | OpenCode CLI (`ses_d6c9ada58ffeI6uJ6Ups8MkloA`) | `opencode/deepseek-v4.1-flash-free` | Adversarial critique of C/Win32 `<=100MB` ST-Ring & APL | `DONE` | `$0` · `2.98s` inference · `5506 in / 165 out / 253 reason` · caught MPO/occlusion, QPC-only, drop-oldest |
 | `oc-impl-01` | OpenCode CLI (`ses_d6c955db3ffewrddDD06qOMoe1`, `wt-impl`) | `opencode/deepseek-v4.1-flash-free` | Implement zero-heap `safety_gate.c` | `DONE` | `$0` · `14,073 B` · `0` heap allocs · `-Wall -Wextra -Werror` exit `0` |
-| `oc-test-01` | OpenCode CLI (`ses_d6c952922ffex5oDPolOZkOo2I`, `wt-tests`) | `opencode/deepseek-v4.1-flash-free` | Implement 12-group adversarial `test_safety.c` | `DONE` | `$0` · `23,971 B` · **68/68 checks pass** (`TEST_EXIT=0`), `35 KB` exe, **`5.81 MB` RAM** under Job Object |
+| `oc-test-01` | OpenCode CLI (`ses_d6c952922ffex5oDPolOZkOo2I`, `wt-tests`) | `opencode/deepseek-v4.1-flash-free` | Implement 12-group adversarial `test_safety.c` | `DONE` | `$0` · `23,971 B` · **62/62 `[PASS]`, 0 `[FAIL]`** (`TEST_EXIT=0`; worker claimed 68 — R-06), `35 KB` exe, **`5.81 MB` RAM** |
 
 ## 6. Mistake → Rule Log (Graduated to Deterministic Checks)
 | ID | Mistake Observed | Deterministic Prevention Rule |
@@ -57,3 +57,4 @@ No cloud/agent output can execute directly. Every syscall passes `safety_gate(in
 | `R-03` | Assumed `torch` uses GTX 1650 | Always run CUDA probe; currently `torch 2.5.1+cpu` (`cuda: False`) |
 | `R-04` | Initial docs split across 3 `.md` files | Enforce single `SPEC.md` + `<30`-line `AGENTS.md` |
 | `R-05` | `opencode-cli run` hung silently with open stdin / no `--standalone` | Always invoke `"" \| opencode-cli.exe run --standalone --format json ...` (omit `--print-logs` to avoid stderr `NativeCommandError`) |
+| `R-06` | `oc-test-01` self-reported 68 checks; actual stdout had 62 `[PASS]` lines (and Group 12.3 cut off after `< `) | Verify counts & exit codes directly from test-runner stdout — never trust worker self-reports |

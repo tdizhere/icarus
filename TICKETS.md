@@ -12,18 +12,18 @@
 | `TKT-001` | `FTR-001` | Contract header `safety_gate.h` | foundation | kernel | std | high | 1/5 | `done` | Committed @ `62b849b` |
 | `TKT-002` | `FTR-001` | Zero-heap `safety_gate.c` (`oc-impl-01`) | foundation | kernel | std | high | 1/5 | `done` | `-Wall -Wextra -Werror` exit `0`, 0 heap calls |
 | `TKT-003` | `FTR-001` | 12-group adversarial `test_safety.c` (`oc-test-01`) | foundation | kernel | std | med | 1/5 | `done` | `62/62 [PASS]`, `0 [FAIL]` (`ee93500`, `fa248fd`) |
-| `TKT-004` | `FTR-001` | Add `JOB_OBJECT_LIMIT_BREAKAWAY_OK` + safe child-app launcher (`CREATE_BREAKAWAY_FROM_JOB`) so Chrome/Camera escape the 100 MB cap | foundation | kernel | std | high | 0/5 | `open` | Test spawns benign child (`cmd /c echo ok`) & proves child is outside cap while daemon stays inside |
-| `TKT-005` | `FTR-001` | Add automated budget gate script (`<= 1 GB` disk, zero `sqlite`/`faiss`/`malloc` check in C core, line-count guard on `AGENTS.md`) | foundation | ci | trivial | low | 0/5 | `open` | Fails on planted violation, passes on clean repo |
+| `TKT-004` | `FTR-001` | Add `JOB_OBJECT_LIMIT_BREAKAWAY_OK` + safe child-app launcher (`CREATE_BREAKAWAY_FROM_JOB`) so Chrome/Camera escape the 100 MB cap | foundation | kernel | std | high | 2/5 | `done` | `64/64 [PASS]`, `43.5 KB` exe, `5.77–6.23 MB` RAM, `parent_in_job=1`, `child_in_job=0` |
+| `TKT-005` | `FTR-001` | Add automated budget gate script (`<= 1 GB` disk, zero `sqlite`/`faiss`/`malloc` check in C core, line-count guard on `AGENTS.md`) | foundation | ci | trivial | low | 1/5 | `done` | `check_budget.ps1` exit `0`, negative test exit `1`, `403.86 KB` disk |
 | `TKT-006` | `FTR-001` | Optional allowlist config parser hook (draft-and-pause default + future sandbox-folder Recycle-Bin opt-in) | feature | kernel | std | high | 0/5 | `open` | Tests prove `C:\Windows`/bulk/publish/financial remain hard-blocked even with allowlist enabled |
 
 ## `EPC-002` — Zero-Copy Perception, Audio & HUD Body (C11 / Win32)
 | ID | Parent | Title | Tier | Category | Diff | Risk | Attempts | Status | Done Proof |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `FTR-010` | `EPC-002` | `ST-Ring` screen capture + `APL` QPC ledger | foundation | capture | hard | med | 0/5 | `open` | 1080p capture @ `< 25 MB` RAM, `< 100 MB` VRAM |
-| `TKT-011` | `FTR-010` | Implement fixed-cap 64×64 dirty-rect `ST-Ring` (DXGI Desktop Duplication w/ GDI fallback, MPO/occlusion markers, drop-oldest) | foundation | capture | hard | med | 0/5 | `open` | Synthetic frame-burst test proves fixed bytes, drop-oldest, occlusion marker emitted |
-| `TKT-012` | `FTR-010` | Implement QPC-only monotonic `APL` ring `(qpc_tick, frame_seq, intent_id, epoch)` | foundation | kernel | std | med | 0/5 | `open` | Tests prove clock-jump immunity & `< 1 ms` epoch invalidation |
-| `FTR-013` | `EPC-002` | Low-level `WH_KEYBOARD_LL`/`WH_MOUSE_LL` hook thread (`Ctrl+Space` PTT, physical override preemption, 2×`Esc` kill-switch) | foundation | hooks | hard | high | 0/5 | `open` | Hook callback `< 1 ms`, physical move drops `EXECUTE`, 2×`Esc` kills active session |
-| `TKT-014` | `EPC-002` | WASAPI mic ring buffer (1 s PCM) + `< 1 MB` energy/ZCR VAD | foundation | audio | std | med | 0/5 | `open` | Live/mock PCM test verifies speech start/stop flags inside `< 2 MB` RAM |
+| `FTR-010` | `EPC-002` | `ST-Ring` screen capture + `APL` QPC ledger | foundation | capture | hard | med | 2/5 | `done` | `69/69 [PASS]`, `17.88 MB` RSS, `4.02 MB` static, `0.698 us` APL |
+| `TKT-011` | `FTR-010` | Implement fixed-cap 64×64 dirty-rect `ST-Ring` (DXGI Desktop Duplication w/ GDI fallback, MPO/occlusion markers, drop-oldest) | foundation | capture | hard | med | 2/5 | `done` | Included in `69/69 [PASS]` (`perception.{h,c}`) |
+| `TKT-012` | `FTR-010` | Implement QPC-only monotonic `APL` ring `(qpc_tick, frame_seq, intent_id, epoch)` | foundation | kernel | std | med | 2/5 | `done` | Strict monotonic check fixed (R-09), `0.698 us` lookup |
+| `TKT-013` | `EPC-002` | Low-level `WH_KEYBOARD_LL`/`WH_MOUSE_LL` hook thread (`Ctrl+Space` PTT, physical override preemption, 2×`Esc` kill-switch) | foundation | hooks | hard | high | 1/5 | `done` | Included in `62/62 [PASS]` (`hooks_audio.{h,c}`, `5.85 MB` RAM) |
+| `TKT-014` | `EPC-002` | WASAPI mic ring buffer (1 s PCM) + `< 1 MB` energy/ZCR VAD | foundation | audio | std | med | 1/5 | `done` | `32,200 B` static (`31.45 KB`), `62/62 [PASS]` (`test_hooks_audio.exe`) |
 | `TKT-015` | `EPC-002` | Layered click-through GDI `GUIDE` HUD overlay (bounding boxes, step callouts, red-dot live-stream indicator, `0 MB` VRAM) | feature | hud | std | low | 0/5 | `open` | Renders target box + live dot click-through without stealing focus; RSS delta `< 5 MB` |
 | `TKT-016` | `EPC-002` | Hybrid action actuator: Win32/CLI fast-launch + UIA tree lookup + `SendInput` cursor/Unicode paste fallback | foundation | actuator | hard | high | 0/5 | `open` | Every action routes through `safety_gate()` first; verified on Notepad + Browser |
 

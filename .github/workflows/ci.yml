@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  budget-and-c11-tests:
+    name: Budget Gate & C11 Tests
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2 UCRT64 GCC
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Expose MSYS2 UCRT64 on PATH
+        shell: powershell
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $binDir = Join-Path $env:MSYS2_LOCATION 'ucrt64\bin'
+          $gccExe = Join-Path $binDir 'gcc.exe'
+          if (-not (Test-Path -LiteralPath $gccExe -PathType Leaf)) {
+            throw "Expected UCRT64 gcc.exe not found at $gccExe"
+          }
+          $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+          [System.IO.File]::AppendAllText($env:GITHUB_PATH, "$binDir$([Environment]::NewLine)", $utf8NoBom)
+          & $gccExe --version | Select-Object -First 1
+
+      # Runs all 6 deterministic gates in check_budget.ps1:
+      # 1. Disk <= 1 GB (excl. .git), logs <= 5 MB, memory/*.md <= 5 MB
+      # 2. AGENTS.md <= 30 lines
+      # 3. Zero heap calls in C core (*.c/*.h, excl. test_*.c)
+      # 4. Zero DB refs/artifacts (sqlite/faiss/chromadb/lancedb/duckdb)
+      # 5. Zero paid-tool deps & .md allowlist
+      # 6. Compile (-Wall -Wextra -Werror -std=c11 -O2 -s) & run safety_gate + paired test_*.c
+      #    (100 MB Job Object RAM cap enforced inside the compiled C test suites)
+      - name: Run budget gate & C11 test suites
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\check_budget.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

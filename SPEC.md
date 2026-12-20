@@ -42,6 +42,12 @@
 | `oc-arch-01` | OpenCode (`ses_d6c9ada58ffeI6uJ6Ups8MkloA`) | `opencode/deepseek-v4.1-flash-free` | Critique `ST-Ring` & `APL` | `DONE` | `$0` · `2.98s` · caught MPO/occlusion, QPC-only, drop-oldest |
 | `oc-impl-01` | OpenCode (`ses_d6c955db3ffewrddDD06qOMoe1`, `wt-impl`) | `opencode/deepseek-v4.1-flash-free` | Implement zero-heap `safety_gate.c` | `DONE` | `$0` · `14,073 B` · `0` heap · `-Werror` exit `0` |
 | `oc-test-01` | OpenCode (`ses_d6c952922ffex5oDPolOZkOo2I`, `wt-tests`) | `opencode/deepseek-v4.1-flash-free` | Implement 12-group `test_safety.c` | `DONE` | `$0` · **62/62 `[PASS]`** (`TEST_EXIT=0`; claimed 68, R-06) · `35 KB` exe · **`5.81 MB` RAM** |
+| `sw-budget-ci` | Swarm `budget-ci` | `gemini-helium-xhigh` | `check_budget.ps1` (`TKT-005`) | `DONE` | Gates 1–6 PASS, negative test exit `1`, `403.86 KB` disk |
+| `sw-breakaway` | Swarm `kernel-breakaway` | `gemini-helium-xhigh` | `launcher.{h,c}` + `test_launcher.c` (`TKT-004`) | `DONE` | **64/64 `[PASS]`**, `43.5 KB` exe, `5.77–6.23 MB` RAM, child escapes Job |
+| `sw-perception` | Swarm `st-ring-apl` | `gemini-helium-xhigh` | `perception.{h,c}` + `test_perception.c` (`TKT-011/012`) | `DONE` | **69/69 `[PASS]`**, `43.0 KB` exe, `17.88 MB` RSS, `0.698 us` APL lookup |
+| `sw-hooks` | Swarm `hooks-audio` | `gemini-helium-xhigh` | `hooks_audio.{h,c}` + `test_hooks_audio.c` (`TKT-013/014`) | `DONE` | **62/62 `[PASS]`**, `39.0 KB` exe, `5.85 MB` RAM, `31.45 KB` static |
+| `sw-github` | Swarm `github-setup` | `gemini-helium-xhigh` | `.github/workflows/ci.yml` + `gh` check | `DONE` | `ci.yml` written; `gh` CLI missing (needs user install/login) |
+| `sw-verifier` | Swarm `verifier` | `gemini-helium-xhigh` | Independent `-Werror` audit & stdout proof | `DONE` | Caught 2 real bugs (#13), re-verified **257/257 `[PASS]`** (#16) |
 
 ## 6. Mistake → Rule Log
 | ID | Mistake | Deterministic Rule |
@@ -52,4 +58,6 @@
 | `R-04` | Split docs into 3 `.md` files | Keep minimal files (`AGENTS.md`, `SPEC.md`, `TICKETS.md`) |
 | `R-05` | `opencode-cli run` hung silently | Always run `"" \| opencode-cli.exe run --standalone --format json` (no `--print-logs`) |
 | `R-06` | Trusted worker's "68 checks" over runner stdout (62) | Parse counts/exit codes directly from executed binary stdout |
-| `R-07` | Proposed SQLite/FAISS before `/grill-me` | **Banned.** Enforce zero-DB check in build/audit |
+| `R-07` | Proposed SQLite/FAISS before `/grill-me` | **Banned.** Enforce zero-DB check in `check_budget.ps1` |
+| `R-08` | Detached child inherited parent stdout pipe (`launcher.c` 5.9/5.11) | Use `DETACHED_PROCESS` + `STARTF_USESTDHANDLES` NULL; regression-tested |
+| `R-09` | `apl_invalidate_epoch` allowed `new_epoch == current_epoch` (5.14) | Enforce strict `new_epoch <= current_epoch` reject; regression-tested |

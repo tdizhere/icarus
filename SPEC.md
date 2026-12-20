@@ -38,6 +38,7 @@
 | ID | Runner | Model | Mission | Status | Proof / Cost |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `codex-voice-01` | Codex subagents | inherited | Fixture, session binding, quota audit, CI/docs | `DONE` | Interactive fixture passed with local planner; CI green |
+| `oc-voice-review` | OpenCode worktrees | DeepSeek Flash / Nemotron VL free | Session and quota review | `STOPPED` | Both returned free-limit 429; no paid fallback |
 | `ag-res-01` | Antigravity `self` | `flash` | Research Lauren Tan (`@poteto`, Grok Bot / SpaceXSI) | `DONE` | Verified Inverse Trust Pyramid, `noodle`, `brainmaxxing` |
 | `ag-res-02` | Antigravity `self` | `flash` | Research OpenAI Skydive (Dec 14, 2026) | `DONE` | Verified WebRTC stream, Guide/Execute, override, 2×`Esc` |
 | `oc-arch-01` | OpenCode (`ses_d6c9ada58ffeI6uJ6Ups8MkloA`) | `opencode/deepseek-v4.1-flash-free` | Critique `ST-Ring` & `APL` | `DONE` | `$0` · `2.98s` · caught MPO/occlusion, QPC-only, drop-oldest |

@@ -11,5 +11,7 @@ typedef enum {
 ll_status_t ll_open_requested_app(const char *task, const sg_control_state_t *control,
                                   int64_t now_qpc);
 int ll_is_spotify_request(const char *task);
+/* Recognizes a standalone request to open a supported installed application. */
+int ll_is_app_request(const char *task);
 
 #endif

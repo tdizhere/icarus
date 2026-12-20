@@ -214,6 +214,10 @@ int main(void)
           "D10a provider price ceiling is zero");
     check(has(g_body, "\"allow_fallbacks\":false"), "D10b provider fallback disabled");
     check(!has(g_body, "sk-or-v1-test-key"), "D11 key never in request body");
+    st = vis_build_request_body("openrouter/free", "task", &img,
+                                g_body, sizeof g_body, &n);
+    check(st == VIS_OK && has(g_body, "\"model\":\"openrouter/free\"") &&
+          has(g_body, "\"max_price\":{\"prompt\":0"), "free router retains zero-price ceiling");
 
     st = vis_build_request_body("nvidia/nemotron-3.5-super-vl:free",
                                 "say \"hi\" \\ then\tend", &img,

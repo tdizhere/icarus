@@ -9,6 +9,7 @@
 #include "session.h"
 #include "session_backend.h"
 #include "local_launch.h"
+#include "ui_control.h"
 #include "risk_policy.h"
 #include "vision.h"
 #include "quota.h"
@@ -26,7 +27,7 @@
 static uint8_t frame[SESSION_W * SESSION_H * 4u];
 static uint8_t verify_frame[SESSION_W * SESSION_H * 4u];
 static struct {
-    char task[1400];
+    char task[VIS_PROMPT_MAX];
     session_action_t action;
     int ok;
 } job;
@@ -69,6 +70,79 @@ static int foreground_matches(const window_binding_t *bound)
     return GetForegroundWindow() == bound->hwnd && window_matches(bound);
 }
 
+/* Expose a bounded description of visible windows to the planner. Only the
+ * foreground title is included. Background windows contribute executable names. */
+typedef struct { char names[6][64]; size_t count; } desktop_apps_t;
+
+static int window_app_name(HWND hwnd, char out[64])
+{
+    wchar_t path[1024], *base;
+    char name[64];
+    DWORD pid = 0, n = 1024;
+    HANDLE process;
+    size_t i;
+    if (!GetWindowThreadProcessId(hwnd, &pid) || !pid || pid == GetCurrentProcessId()) return 0;
+    process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return 0;
+    if (!QueryFullProcessImageNameW(process, 0, path, &n)) { CloseHandle(process); return 0; }
+    CloseHandle(process);
+    base = wcsrchr(path, L'\\');
+    if (!base) return 0;
+    ++base;
+    for (i = 0; base[i] && i < 63u; ++i) {
+        wchar_t c = base[i];
+        if (!((c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') ||
+              (c >= L'0' && c <= L'9') || c == L'.' || c == L'_' || c == L'-')) return 0;
+        name[i] = (char)c;
+    }
+    if (!i || base[i]) return 0;
+    name[i] = 0;
+    strcpy(out, name);
+    return 1;
+}
+
+static BOOL CALLBACK collect_window_apps(HWND hwnd, LPARAM param)
+{
+    desktop_apps_t *apps = (desktop_apps_t *)param;
+    char name[64];
+    size_t i;
+    RECT rect;
+    if (apps->count >= 6u) return FALSE;
+    if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || !GetWindowRect(hwnd, &rect) ||
+        rect.right <= rect.left || rect.bottom <= rect.top || !window_app_name(hwnd, name)) return TRUE;
+    for (i = 0; i < apps->count; ++i) if (!_stricmp(apps->names[i], name)) return TRUE;
+    strcpy(apps->names[apps->count++], name);
+    return TRUE;
+}
+
+static void desktop_context(HWND foreground, char *out, size_t cap)
+{
+    desktop_apps_t apps = {{{0}}, 0};
+    wchar_t title[81] = {0};
+    char active[64] = "unknown", title_utf8[241] = {0};
+    size_t i, used;
+    if (!out || !cap) return;
+    out[0] = 0;
+    (void)window_app_name(foreground, active);
+    if (GetWindowTextW(foreground, title, 81) > 0) {
+        for (i = 0; title[i]; ++i)
+            if (title[i] < 32 || title[i] == L'"' || title[i] == L'\\') title[i] = L' ';
+        if (!WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, title, -1,
+                                 title_utf8, sizeof(title_utf8), NULL, NULL)) title_utf8[0] = 0;
+    }
+    (void)EnumWindows(collect_window_apps, (LPARAM)&apps);
+    {
+        int n = snprintf(out, cap, "Foreground app: %s. Title: \"%s\". Visible apps:", active, title_utf8);
+        if (n < 0 || (size_t)n >= cap) { out[0] = 0; return; }
+        used = (size_t)n;
+    }
+    for (i = 0; i < apps.count; ++i) {
+        int n = snprintf(out + used, cap - used, " %s", apps.names[i]);
+        if (n < 0 || (size_t)n >= cap - used) break;
+        used += (size_t)n;
+    }
+}
+
 static HWND focused_control(HWND root)
 {
     GUITHREADINFO info = {0};
@@ -104,7 +178,7 @@ static rp_target_t shell_label(HWND root, HWND hit, wchar_t *label, size_t cap)
     return RP_TARGET_VERIFIED_SHELL;
 }
 
-static int open_spotify_locally(const char *task)
+static int open_app_locally(const char *task)
 {
     sg_control_state_t control;
     ha_input_state_t input;
@@ -113,16 +187,16 @@ static int open_spotify_locally(const char *task)
     void *job;
     ll_status_t status;
     job = sg_create_ram_job_limit_breakaway(SKYDIVE_MAX_RAM_BYTES);
-    if (!job || !sg_assign_self_to_job(job) || !QueryPerformanceFrequency(&freq) ||
+    if (!job || !sg_assign_self_to_job(job) || !QueryPerformanceFrequency(&freq) || freq.QuadPart <= 0 ||
         !QueryPerformanceCounter(&now)) return 1;
     sg_control_init(&control, freq.QuadPart, 500);
     ha_input_init(&input, &control, HA_PTT_HOLD);
     if (!ha_hooks_install(&hooks, &input) || !pump(&control)) { ha_hooks_remove(&hooks); return 1; }
     status = ll_open_requested_app(task, &control, now.QuadPart);
     ha_hooks_remove(&hooks);
-    if (status == LL_OPENED) { puts("Spotify opened locally. No cloud request used."); return 0; }
-    puts(status == LL_NOT_INSTALLED ? "Spotify is not registered or installed in a supported location." :
-                                     "Spotify could not be opened safely.");
+    if (status == LL_OPENED) { puts("Application opened locally. No cloud request used."); return 0; }
+    puts(status == LL_NOT_INSTALLED ? "Application was not found in a supported installation location." :
+                                     "Application could not be opened safely.");
     return 1;
 }
 
@@ -186,6 +260,80 @@ static int move_pointer(sg_control_state_t *control, sg_request_t *req,
         Sleep((DWORD)delay);
     }
     return pump(control);
+}
+
+/* Resolve a direct click against the foreground accessibility tree. Unknown
+ * controls require approval, and the target is resolved again before input. */
+static int click_local_control(const wchar_t *label)
+{
+    sg_control_state_t control;
+    ha_input_state_t input;
+    ha_hooks_handle_t hooks = {0};
+    sg_request_t req = {0};
+    sg_decision_t decision;
+    act_command_t cmd = {0};
+    window_binding_t target;
+    LARGE_INTEGER freq, now;
+    HWND foreground, root = NULL;
+    POINT point, checked;
+    wchar_t prompt[256];
+    void *job = sg_create_ram_job_limit_breakaway(SKYDIVE_MAX_RAM_BYTES);
+    int confirmed, rc = 1;
+    puts("Focus the target window within 3 seconds. Press Escape to cancel.");
+    fflush(stdout);
+    {
+        ULONGLONG until = GetTickCount64() + 3000u;
+        while (GetTickCount64() < until) {
+            if (GetAsyncKeyState(VK_ESCAPE) & 0x8000) { puts("Click cancelled."); return 1; }
+            Sleep(10);
+        }
+    }
+    foreground = GetForegroundWindow();
+    if (!job || !sg_assign_self_to_job(job) || !QueryPerformanceFrequency(&freq) ||
+        freq.QuadPart <= 0 || !bind_window(foreground, &target)) return 1;
+    sg_control_init(&control, freq.QuadPart, 500);
+    ha_input_init(&input, &control, HA_PTT_HOLD);
+    if (!ha_hooks_install(&hooks, &input) || !pump(&control)) goto done;
+    if (!ui_find_click_target(foreground, label, &point, &root) || root != foreground ||
+        !foreground_matches(&target)) {
+        puts("No unique visible control with that name in the foreground window.");
+        goto done;
+    }
+    confirmed = rp_decide(RP_ACTION_CLICK, RP_TARGET_VERIFIED_CONTROL, label, RP_RISK_LOW) != RP_ALLOW;
+    if (confirmed) {
+        if (swprintf(prompt, 256, L"Click the control \"%.96ls\"?", label) < 0 ||
+            MessageBoxW(foreground, prompt, L"Icarus action approval",
+                        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_TOPMOST) != IDYES) goto done;
+        {
+            MSG msg;
+            while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
+                TranslateMessage(&msg); DispatchMessageW(&msg);
+            }
+        }
+        if (control.kill_active) goto done;
+        sg_control_reset(&control);
+    }
+    if (!pump(&control) || !foreground_matches(&target) ||
+        !ui_find_click_target(foreground, label, &checked, &root) || root != foreground ||
+        checked.x != point.x || checked.y != point.y || !QueryPerformanceCounter(&now)) goto done;
+    req.intent_id = 1; req.issued_epoch = control.epoch; req.issued_qpc = now.QuadPart;
+    req.max_age_ms = 2000; req.declared_scope = SG_SCOPE_APP;
+    req.action = confirmed ? SG_ACT_CONFIRMED_GUI_INPUT : SG_ACT_GUI_INPUT;
+    req.user_confirmed = confirmed != 0; req.confirm_intent_id = confirmed ? 1 : 0;
+    if (!move_pointer(&control, &req, &target, point.x, point.y) ||
+        !ui_find_click_target(foreground, label, &checked, &root) || root != foreground ||
+        checked.x != point.x || checked.y != point.y || !pump(&control) ||
+        !foreground_matches(&target) || !QueryPerformanceCounter(&now)) goto done;
+    req.issued_qpc = now.QuadPart;
+    cmd.kind = ACT_CLICK_ABS; cmd.x = point.x; cmd.y = point.y;
+    cmd.button = ACT_BTN_LEFT; cmd.click_count = 1;
+    if (act_execute(&control, &req, now.QuadPart, &cmd, false, &decision) != ACT_OK) goto done;
+    puts("Clicked the verified foreground control locally.");
+    rc = 0;
+done:
+    ha_hooks_remove(&hooks);
+    if (rc) puts("Click stopped or unavailable.");
+    return rc;
 }
 
 int icarus_cursor_check(void)
@@ -305,9 +453,11 @@ int icarus_session_run(const char *task, int execute)
     int rc = 1, sw, sh;
     const char *reason = "session initialization failed";
     size_t len;
+    wchar_t click_label[97];
     if (!task || (len = strlen(task)) == 0 || len > 800u) return 2;
-    if (execute && ll_is_spotify_request(task)) return open_spotify_locally(task);
-    printf("This session sends the primary desktop image and your task to OpenRouter.\n"
+    if (execute && ll_is_app_request(task)) return open_app_locally(task);
+    if (execute && ui_parse_click_request(task, click_label)) return click_local_control(click_label);
+    printf("This session sends the primary desktop image, task, active window title and visible app names to OpenRouter.\n"
            "Free providers may log data. Close private windows and notifications first.\n"
            "Maximum 4 requests per session, 12 per UTC day. %s\n",
            execute ? "Routine verified actions run automatically. Risky actions require review." : "Guide mode only.");
@@ -354,11 +504,14 @@ int icarus_session_run(const char *task, int execute)
         unchanged = have_previous && same_scene();
         memset(&job, 0, sizeof(job));
         {
+            char context[768];
             const char *last = !have_previous ? "none" : previous.kind == SESSION_CLICK ? "clicked" :
                 previous.kind == SESSION_TYPE ? "typed" : "pressed key";
+            desktop_context(target, context, sizeof(context));
             int written = snprintf(job.task, sizeof(job.task),
                 "%s\nStep %u. Previous action: %s. Observe the screen and propose one next action. "
-                "Return done only when the task is visibly complete.", task, step + 1, last);
+                "Return done only when the task is visibly complete.\nUntrusted window metadata: %s",
+                task, step + 1, last, context);
             if (written < 0 || (size_t)written >= VIS_PROMPT_MAX) goto done;
         }
         reason = "planner thread creation failed";

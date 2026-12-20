@@ -33,7 +33,7 @@ extern "C" {
 
 #define VIS_MODEL_MAX       96u
 #define VIS_KEY_MAX         512u
-#define VIS_PROMPT_MAX      1024u
+#define VIS_PROMPT_MAX      2048u
 #define VIS_PNG_MAX         (2u * 1024u * 1024u)
 #define VIS_B64_MAX         (((VIS_PNG_MAX + 2u) / 3u) * 4u + 1u)
 #define VIS_BODY_MAX        (VIS_B64_MAX + 16384u)

@@ -195,8 +195,8 @@ static LRESULT CALLBACK panel_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
                          16, 16, 240, 20, w, NULL, NULL, NULL);
         task_box = control(w, L"EDIT", L"", WS_TABSTOP | ES_AUTOHSCROLL, ID_TASK);
         SendMessageW(task_box, EM_SETLIMITTEXT, 800, 0);
-        control(w, L"STATIC", L"Other tasks share desktop screenshots and task text with OpenRouter. "
-                L"Close private windows and focus your target within 5 seconds.", 0, 110);
+        control(w, L"STATIC", L"Cloud tasks share the screen, active title and visible app names with OpenRouter. "
+                L"Focus your target within 5 seconds.", 0, 110);
         guide_button = control(w, L"BUTTON", L"Guide", WS_TABSTOP | BS_PUSHBUTTON, ID_GUIDE);
         execute_button = control(w, L"BUTTON", L"Execute", WS_TABSTOP | BS_PUSHBUTTON, ID_EXECUTE);
         voice_guide_button = control(w, L"BUTTON", L"Voice guide", WS_TABSTOP | BS_PUSHBUTTON, ID_VGUIDE);

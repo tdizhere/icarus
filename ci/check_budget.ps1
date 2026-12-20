@@ -321,7 +321,7 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
         $TestSuites.Add([pscustomobject]@{
             Name = 'local_launch'; ModuleC = 'app\local_launch.c'
             TestC = 'tests\app\test_local_launch.c'; ExeName = 'tests\app\test_local_launch.exe'
-            Libs = @('-lpsapi', '-lshell32', '-lole32', '-luuid'); Required = $true
+            Libs = @('-lpsapi', '-lshell32', '-lole32', '-loleaut32', '-luuid'); Required = $true
         })
         $TestSuites.Add([pscustomobject]@{
             Name     = 'perception'
@@ -425,6 +425,7 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             if ($suite.Name -ieq 'actuator' -or $suite.Name -ieq 'local_launch') {
                 $sources.Add('kernel\launcher.c')
             }
+            if ($suite.Name -ieq 'local_launch') { $sources.Add('app\ui_control.c') }
             if ($suite.Name -ieq 'demo') {
                 $sources.Add('actuator\actuator.c')
                 $sources.Add('kernel\launcher.c')
@@ -488,11 +489,11 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
         $voiceFixtureArgs = @('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s',
             '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Ibrain', '-Inet', '-Iapp',
             'tests\app\test_voice_session.c', 'app\voice.c', 'app\session.c',
-            'app\local_launch.c', 'kernel\risk_policy.c',
+            'app\local_launch.c', 'app\ui_control.c', 'kernel\risk_policy.c',
             'kernel\safety_gate.c', 'kernel\launcher.c', 'perception\perception.c',
             'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c', 'net\credential.c',
             '-o', 'tests\app\test_voice_session.exe', '-lgdi32', '-luser32', '-lwinmm',
-            '-lpsapi', '-lshell32', '-lole32', '-luuid', '-ladvapi32')
+            '-lpsapi', '-lshell32', '-lole32', '-loleaut32', '-luuid', '-ladvapi32')
         $voiceFixture = Invoke-NativeWithTimeout -FilePath $GccPath -Arguments $voiceFixtureArgs -WorkingDirectory $RepoRoot -TimeoutMs 60000
         if ($voiceFixture.TimedOut -or $voiceFixture.ExitCode -ne 0) {
             Write-Output ("[FAIL] Interactive voice fixture build: {0}" -f $voiceFixture.StdErr)
@@ -504,12 +505,12 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
         $appArgs = @('-Wall', '-Wextra', '-Werror', '-std=c11', '-O2', '-s',
             '-Ikernel', '-Iperception', '-Ihooks_audio', '-Ihud', '-Iactuator', '-Imemory', '-Ibrain', '-Inet',
             'app\main.c', 'app\panel.c', 'kernel\safety_gate.c', 'kernel\launcher.c',
-            'app\local_launch.c', 'kernel\risk_policy.c',
+            'app\local_launch.c', 'app\ui_control.c', 'kernel\risk_policy.c',
             'kernel\allowlist.c', 'perception\perception.c',
             'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c',
             'memory\memory.c', 'brain\brain.c', 'app\session.c', 'app\session_backend.c',
             'perception\png.c', 'net\vision.c', 'net\quota.c', 'net\credential.c', 'app\voice.c',
-            '-o', 'icarus.exe', '-lgdi32', '-luser32', '-lwinmm', '-lpsapi', '-lshell32', '-lole32', '-luuid', '-lwinhttp', '-lwindowscodecs', '-ladvapi32')
+            '-o', 'icarus.exe', '-lgdi32', '-luser32', '-lwinmm', '-lpsapi', '-lshell32', '-lole32', '-loleaut32', '-luuid', '-lwinhttp', '-lwindowscodecs', '-ladvapi32')
         $appBuild = Invoke-NativeWithTimeout -FilePath $GccPath -Arguments $appArgs -WorkingDirectory $RepoRoot -TimeoutMs 60000
         if ($appBuild.TimedOut -or $appBuild.ExitCode -ne 0) {
             Write-Output ("[FAIL] Gate 7 application build: {0}" -f $appBuild.StdErr)

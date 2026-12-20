@@ -4,7 +4,8 @@
 #include <wchar.h>
 
 typedef enum { RP_ACTION_LAUNCH, RP_ACTION_CLICK, RP_ACTION_TYPE, RP_ACTION_KEY } rp_action_t;
-typedef enum { RP_TARGET_VERIFIED_APP, RP_TARGET_VERIFIED_SHELL, RP_TARGET_OTHER } rp_target_t;
+typedef enum { RP_TARGET_VERIFIED_APP, RP_TARGET_VERIFIED_SHELL, RP_TARGET_OTHER,
+               RP_TARGET_VERIFIED_CONTROL } rp_target_t;
 typedef enum { RP_RISK_UNKNOWN = 0, RP_RISK_LOW, RP_RISK_HIGH } rp_risk_t;
 typedef enum { RP_ALLOW, RP_CONFIRM } rp_decision_t;
 

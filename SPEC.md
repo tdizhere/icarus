@@ -6,7 +6,10 @@ OpenAI Skydive is the interaction baseline. Hermes informs local preferences and
 reusable procedures. The locked architecture below includes planned capabilities.
 The current Windows prototype has a native control panel, one-shot local dictation, a screenshot planner,
 guide/execute modes, a pointer HUD, interrupt hooks and bounded free-model requests.
-Direct Spotify launch uses Windows activation without a model or pointer movement.
+Direct app requests for Chrome, Edge, Spotify, Calculator, Notepad and Paint use
+verified local launch or activation without a model or pointer movement.
+Direct click requests use Windows UI Automation to locate a unique visible control
+in the foreground window, recheck it before input, and review unfamiliar actions.
 
 Release priorities are live voice and steering, continuous screen updates, reliable
 multi-step execution with verified outcomes, and selective approval for sensitive

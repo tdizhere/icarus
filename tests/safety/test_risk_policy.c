@@ -36,6 +36,12 @@ int main(void)
           "key presses require confirmation");
     check(rp_decide(RP_ACTION_CLICK, RP_TARGET_VERIFIED_SHELL, NULL, RP_RISK_LOW) == RP_CONFIRM,
           "missing label rejected");
+    check(rp_decide(RP_ACTION_CLICK, RP_TARGET_VERIFIED_CONTROL, L"New tab", RP_RISK_LOW) == RP_ALLOW,
+          "verified navigation allowed");
+    check(rp_decide(RP_ACTION_CLICK, RP_TARGET_VERIFIED_CONTROL, L"Delete", RP_RISK_LOW) == RP_CONFIRM,
+          "verified destructive control requires confirmation");
+    check(rp_decide(RP_ACTION_CLICK, RP_TARGET_VERIFIED_CONTROL, L"Play", RP_RISK_HIGH) == RP_CONFIRM,
+          "high risk overrides control allowlist");
     check(rp_decide((rp_action_t)99, RP_TARGET_VERIFIED_SHELL, L"Search", RP_RISK_LOW) == RP_CONFIRM,
           "unknown action rejected");
     return failures != 0;

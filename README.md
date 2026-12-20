@@ -56,7 +56,9 @@ screen or audio data to a provider.
 .\icarus.exe --voice-execute   # Dictate a task; review actions requiring confirmation.
 ```
 
-Say “Open Spotify” to launch the installed app locally. This shortcut uses no cloud request and does not move the pointer. Other tasks use desktop screenshots and task text sent to OpenRouter. Focus the target window within five seconds and close private windows and notifications first. Free providers may log the data. Move the mouse or press Escape to stop. Verified routine actions can run automatically. Unverified, uncertain, or sensitive actions require a Yes/No review.
+Say “Open Chrome” or “Open Spotify” to open or focus an installed app locally. Chrome, Edge, Spotify, Calculator, Notepad and Paint are supported. These shortcuts use no cloud request and do not move the pointer. Other tasks send the primary desktop screenshot, task, foreground window title and visible app names to OpenRouter. Focus the target window within five seconds and close private windows and notifications first. Free providers may log the data. Move the mouse or press Escape to stop. Verified routine actions can run automatically. Unverified, uncertain, or sensitive actions require a Yes/No review.
+
+For a local GUI action, type or say `click New tab` or `click Play`. Focus the target window within three seconds. Icarus finds the named control through Windows UI Automation and moves the pointer to click it. Ambiguous or hidden controls stop the action. Controls outside the routine navigation and playback list require confirmation.
 
 `--key-setup` stores the key in the current user’s Windows Credential Manager. An existing `OPENROUTER_API_KEY` environment variable takes precedence. Never place keys in source files or command arguments. Rotate any key shared in chat.
 

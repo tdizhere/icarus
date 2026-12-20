@@ -12,7 +12,6 @@
 #include "ui_control.h"
 #include "risk_policy.h"
 #include "vision.h"
-#include "quota.h"
 #include "safety_gate.h"
 #include "perception.h"
 #include "hooks_audio.h"
@@ -459,7 +458,7 @@ int icarus_session_run(const char *task, int execute)
     if (execute && ui_parse_click_request(task, click_label)) return click_local_control(click_label);
     printf("This session sends the primary desktop image, task, active window title and visible app names to OpenRouter.\n"
            "Free providers may log data. Close private windows and notifications first.\n"
-           "Maximum 4 requests per session, 12 per UTC day. %s\n",
+           "Maximum 4 requests per session. %s\n",
            execute ? "Routine verified actions run automatically. Risky actions require review." : "Guide mode only.");
     fflush(stdout);
     printf("Focus the target window within 5 seconds. Move the mouse or press Escape to stop.\n");
@@ -496,7 +495,6 @@ int icarus_session_run(const char *task, int execute)
         act_command_t cmd = {0};
         sg_decision_t decision;
         LARGE_INTEGER now;
-        ULONGLONG request_started;
         reason = "input preempted or no foreground window";
         if (!pump(&control) || !bind_window(target, &target_binding)) goto done;
         reason = "desktop capture failed";
@@ -523,7 +521,6 @@ int icarus_session_run(const char *task, int execute)
         }
         CloseHandle(worker);
         worker = NULL;
-        request_started = job.action.reserved_tick_ms ? job.action.reserved_tick_ms : GetTickCount64();
         reason = "input preempted after planning";
         if (!pump(&control)) goto done;
         reason = "planner failed";
@@ -650,8 +647,6 @@ int icarus_session_run(const char *task, int execute)
         have_previous = 1;
         if (step + 1u < SESSION_STEPS) {
             ULONGLONG until = GetTickCount64() + 400u;
-            ULONGLONG rate_limit = request_started + (ULONGLONG)VQ_INTERVAL_SECONDS * 1000u + 100u;
-            if (until < rate_limit) until = rate_limit;
             while (GetTickCount64() < until && pump(&control)) Sleep(25);
         } else puts("Session request limit reached. Start a new session to continue.");
     }

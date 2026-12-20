@@ -6,7 +6,6 @@
 #include "session_backend.h"
 #include "vision.h"
 #include "png.h"
-#include "quota.h"
 #include "credential.h"
 
 /* One session worker at a time. No captured data is written to disk. */
@@ -46,23 +45,16 @@ int session_plan(const char *task, const uint8_t *bgra, unsigned width,
     cfg.receive_timeout_ms = 45000u;
     image.png = png_bytes;
     image.png_len = png_len;
-    if (!vq_reserve()) {
-        fprintf(stderr, "Local request budget or cooldown blocked this request. No request sent; the API key was not checked.\n");
-        goto done;
-    }
-    out->reserved_tick_ms = GetTickCount64();
     status = vis_plan_request(&cfg, task, &image, request_body, sizeof(request_body),
                               response_body, sizeof(response_body), &result);
     if (status != VIS_OK) {
         if (result.http_status == 429u) {
-            unsigned delay = result.retry_after_seconds > 60u ? result.retry_after_seconds : 60u;
             const char *source = result.limit_source == VIS_LIMIT_FREE_DAY ? "free daily limit" :
                 result.limit_source == VIS_LIMIT_FREE_MINUTE ? "free minute limit" :
                 result.limit_source == VIS_LIMIT_UPSTREAM ? "upstream provider capacity" : "source unspecified";
-            int saved = result.limit_source == VIS_LIMIT_FREE_DAY ? vq_block_day() : vq_backoff(delay);
-            fprintf(stderr, "OpenRouter HTTP 429 (%s). %s\n", source,
-                saved ? (result.limit_source == VIS_LIMIT_FREE_DAY ? "Paused until the next UTC day." :
-                         "Cooldown saved; no automatic retry.") : "Could not persist cooldown.");
+            fprintf(stderr, "OpenRouter HTTP 429 (%s). No automatic retry.\n", source);
+            if (result.retry_after_seconds)
+                fprintf(stderr, "Provider suggests waiting %lu seconds.\n", (unsigned long)result.retry_after_seconds);
         }
         fprintf(stderr, "Vision request failed (%s, HTTP %lu).\n", vis_status_name(status),
                 (unsigned long)result.http_status);

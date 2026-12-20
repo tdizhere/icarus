@@ -393,11 +393,6 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             TestC = 'tests\net\test_vision.c'; ExeName = 'tests\net\test_vision.exe'
             Libs = @('-lwinhttp', '-lpsapi', '-lshell32'); Required = $true
         })
-        $TestSuites.Add([pscustomobject]@{
-            Name = 'quota'; ModuleC = 'net\quota.c'
-            TestC = 'tests\net\test_quota.c'; ExeName = 'tests\net\test_quota.exe'
-            Libs = @('-lpsapi', '-lshell32'); Required = $true
-        })
 
         foreach ($suite in $TestSuites) {
             $modPath  = Join-Path $RepoRoot $suite.ModuleC
@@ -509,7 +504,7 @@ if ([string]::IsNullOrWhiteSpace($GccPath)) {
             'kernel\allowlist.c', 'perception\perception.c',
             'hooks_audio\hooks_audio.c', 'hud\hud.c', 'actuator\actuator.c',
             'memory\memory.c', 'brain\brain.c', 'app\session.c', 'app\session_backend.c',
-            'perception\png.c', 'net\vision.c', 'net\quota.c', 'net\credential.c', 'app\voice.c',
+            'perception\png.c', 'net\vision.c', 'net\credential.c', 'app\voice.c',
             '-o', 'icarus.exe', '-lgdi32', '-luser32', '-lwinmm', '-lpsapi', '-lshell32', '-lole32', '-loleaut32', '-luuid', '-lwinhttp', '-lwindowscodecs', '-ladvapi32')
         $appBuild = Invoke-NativeWithTimeout -FilePath $GccPath -Arguments $appArgs -WorkingDirectory $RepoRoot -TimeoutMs 60000
         if ($appBuild.TimedOut -or $appBuild.ExitCode -ne 0) {

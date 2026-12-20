@@ -13,7 +13,6 @@ typedef struct {
     unsigned x, y;
     wchar_t text[256];
     uint16_t vk;
-    uint64_t reserved_tick_ms;
 } session_action_t;
 
 /* Synchronous provider adapter, called only from the session worker thread. */

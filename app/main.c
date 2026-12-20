@@ -31,7 +31,6 @@
 #include "session.h"
 #include "voice.h"
 #include "credential.h"
-#include "quota.h"
 #include "panel.h"
 
 #define ICARUS_VERSION_LINE    "icarus 0.1.0 (zero-heap C11 core)"
@@ -1036,16 +1035,6 @@ int main(int argc, char **argv)
         rc = icarus_session_run(task, strcmp(argv[1], "--panel-execute") == 0);
         SecureZeroMemory(task, sizeof(task));
         return rc;
-    }
-    if (argc == 2 && strcmp(argv[1], "--recover-vision-budget") == 0) {
-        if (!vq_recover_legacy_pause()) {
-            puts("No recoverable legacy pause. Current limits and cooldowns remain in effect."); return 1;
-        }
-        puts("Legacy local pause recovered. Provider limits still apply."); return 0;
-    }
-    if (argc == 2 && strcmp(argv[1], "--pause-vision-today") == 0) {
-        if (!vq_block_day()) { puts("Could not pause request budget."); return 1; }
-        puts("Vision requests paused until the next UTC day."); return 0;
     }
     if (argc == 2 && strcmp(argv[1], "--key-setup") == 0) return ic_credential_setup();
     if (argc == 2 && strcmp(argv[1], "--voice-preview") == 0) return icarus_voice_run(0, NULL, 1);

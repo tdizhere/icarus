@@ -62,7 +62,7 @@ For a local GUI action, type or say `click New tab` or `click Play`. Focus the t
 
 `--key-setup` stores the key in the current user’s Windows Credential Manager. An existing `OPENROUTER_API_KEY` environment variable takes precedence. Never place keys in source files or command arguments. Rotate any key shared in chat.
 
-The prototype permits at most four requests per session, one every five seconds, and twelve per UTC day across launches from the same installation. HTTP 429 causes a minimum 60-second local cooldown. The app respects numeric Retry-After headers and pauses until the next UTC day when OpenRouter identifies a daily limit. `--pause-vision-today` pauses until the next UTC day. `--recover-vision-budget` recovers a saturated legacy pause once, after 60 seconds. There are no application retries or paid fallbacks. The default `openrouter/free` selects a free model with the required input features. `ICARUS_VISION_MODEL` selects a specific allowlisted free model. Availability and output quality vary by provider.
+There is no local daily request cap or cooldown. Each session permits up to four requests and stops on an error without retrying. OpenRouter may still enforce its own limits. There are no paid fallbacks. The default `openrouter/free` selects a free model with the required input features. `ICARUS_VISION_MODEL` selects a specific allowlisted free model. Availability and output quality vary by provider.
 
 GUI clicks move the real pointer along a visible path. Set `ICARUS_CURSOR_SPEED` to 1–10 to adjust its speed. The safety gate checks each movement and physical input interrupts it.
 Run `.\icarus.exe --cursor-check` for an opt-in, local 40-pixel movement and return test.
